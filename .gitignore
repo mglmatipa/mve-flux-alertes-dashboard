@@ -1,0 +1,7 @@
+build/
+.netrc
+*.pptx
+*.xlsx
+*.json
+!package.json
+__pycache__/

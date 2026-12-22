@@ -1,0 +1,118 @@
+/* ---------- export PowerPoint : modèle « Flux d'Info … Africa CDC » (titre + 2 diapositives par unité) ---------- */
+const XG='00843D',XH='009B46',XT='E8F6ED',XI='F6F7F6',XC='FFF8DC',XY='F6C500',XR='E7334C',XRD='A92343',XZ='A5ACA9',XN='3C4042',XB='D9DDDA',XS='787878';
+const NARROW='Arial Narrow';
+const srvTxt=()=>{const h=(typeof LIVE!=='undefined'&&LIVE&&LIVE.base)?LIVE.base.replace(/^https?:\/\//,'').replace(/[:\/].*$/,''):'';return h?'DHIS2 ('+h+')':'DHIS2'};
+const FLUXROWS=[
+  {lb:'Alertes notifiées',f:c=>1,top:1},
+  {g:'ISSUES',gf:XI,lb:'Validées',f:c=>c.co==='VAL'},{lb:'Invalidées',f:c=>c.co==='INV'},{lb:'En cours de vérification',f:c=>c.co==='Enc'},
+  {lb:'Non vérifiées',f:c=>c.co==='Ninv'},{lb:'Sans conclusion',f:c=>!c.co},
+  {g:'ALERTES\nVALIDÉES',gf:XT,lb:'Investiguées',f:c=>c.val&&!!c.iv},{lb:'Prélevées',f:c=>c.val&&c.prl},{lb:'Résultat reçu',f:c=>c.val&&c.ana},{lb:'Cas confirmés (POS)',f:c=>c.posi,red:1},
+  {g:'CONTACTS',gf:XC,gs:7,lb:'Confirmés avec contacts',f:c=>c.posi&&c.nc>0},{lb:'Contacts listés',f:c=>c.posi?c.nc:0,green:1},{lb:'Confirmés non listés',f:c=>c.posi&&!c.nc,red:1,tred:1},
+  {g:'PEC CTE',gf:XC,lb:'Admis au CTE',f:c=>!!c.pec},{lb:'Confirmés vivants',f:c=>c.posi&&c.na!=='D'},{lb:'Vivants enregistrés PEC',f:c=>c.posi&&c.na!=='D'&&!!c.pec},
+  {lb:'Vivants non enreg. PEC',f:c=>c.posi&&c.na!=='D'&&!c.pec,red:1,tred:1}];
+(()=>{let gf=XI,gs=8;FLUXROWS.forEach(r=>{if(r.g){gf=r.gf;gs=r.gs||8;r.span=0}r.fill=gf;r.gsize=gs});let cur=null;FLUXROWS.forEach(r=>{if(r.g){cur=r}if(cur&&!r.top)cur.span++})})();
+const cnt=(r,list)=>list.reduce((s,c)=>{const v=r.f(c);return s+(v===true?1:v===false?0:+v||0)},0);
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function perLong(a,b){const A=a.split('-').map(Number),B=b.split('-').map(Number);
+  if(a===b)return `${A[2]} ${MOIS[A[1]-1]} ${A[0]}`;
+  if(A[0]===B[0]&&A[1]===B[1])return `${A[2]}–${B[2]} ${MOIS[B[1]-1]} ${B[0]}`;
+  return A[0]===B[0]?`${A[2]} ${MOIS[A[1]-1]} – ${B[2]} ${MOIS[B[1]-1]} ${B[0]}`:`${A[2]} ${MOIS[A[1]-1]} ${A[0]} – ${B[2]} ${MOIS[B[1]-1]} ${B[0]}`}
+const unitLab=id=>{const l=lvOf(id);return id===DATA.root?'RDC':l===2?'Province '+nm(id):l===3?'ZS '+nm(id):l===4?'AS '+nm(id):nm(id)};
+const childLab={2:'province',3:'zone de santé',4:'aire de santé',5:'village'};
+const SH={type:'outer',blur:3,offset:1.5,angle:90,opacity:0.3,color:'000000'};
+function pBar(pres,sl,h){sl.background={color:'FFFFFF'};sl.addShape(pres.shapes.RECTANGLE,{x:0,y:0,w:13.333,h,fill:{color:XG},line:{color:XG,width:0},shadow:SH})}
+function makePPT(){
+  if(typeof PptxGenJS==='undefined'){alert('Module PowerPoint indisponible.');return}
+  if(!CUR||!CUR.length){alert('Aucune alerte pour ce filtre : rien à exporter.');return}
+  const btn=$('#pptbtn');const old=btn.textContent;btn.textContent='Génération…';btn.disabled=true;
+  setTimeout(()=>{Promise.resolve().then(buildPPT).catch(e=>{console.error(e);alert('Erreur pendant la génération : '+e.message)}).finally(()=>{btn.textContent=old;btn.disabled=false})},30)}
+function fluxTable(sl,cols,all,x,y,w){
+  const n=cols.length,vert=n>8;
+  const cw=vert?[0.42,2.05]:[0.42,2.3],tw=vert?0.62:1.1,cx=Math.max(0.12,(w-cw[0]-cw[1]-tw)/Math.max(n,1));
+  const fs=cx<0.22?6:cx<0.3?7:cx<0.4?8:9;
+  const B={type:'solid',pt:0.5,color:XB};
+  const H=(t,o)=>({text:t,options:Object.assign({fill:{color:XH},color:'FFFFFF',bold:true,fontSize:9,align:vert?'left':'center',valign:'middle',border:B,margin:[0.01,0.03,0.01,0.03]},vert?{vert:'vert270'}:{},o||{})});
+  const rows=[[H('Indicateur',{colspan:2,align:'center',fontSize:12,fontFace:NARROW,vert:undefined}),...cols.map(([id])=>H(nm(id),{fontSize:fs>=8?9:fs+1})),H('Total',{fill:{color:XG},fontSize:10})]];
+  FLUXROWS.forEach(r=>{const row=[];
+    if(r.top)row.push({text:r.lb,options:{colspan:2,fill:{color:XT},color:XG,bold:true,fontSize:12,fontFace:NARROW,align:'left',valign:'middle',border:B,margin:[0.01,0.03,0.01,0.03]}});
+    else{if(r.g)row.push({text:r.g,options:{rowspan:r.span,fill:{color:r.fill},color:'41484A',bold:true,fontSize:r.gsize,fontFace:NARROW,align:'center',valign:'middle',vert:'vert270',border:B,margin:[0.01,0.02,0.01,0.02]}});
+      row.push({text:r.lb,options:{fill:{color:r.fill},color:XN,fontSize:12,fontFace:NARROW,align:'left',valign:'middle',border:B,margin:[0.01,0.03,0.01,0.03]}})}
+    const num=(v,tot)=>{let color=XN,bold=!!r.top||tot;if(!v&&!r.top)color=XZ;if(r.red&&v){color=XRD;bold=true}if(r.green&&v)color=XG;
+      if(tot){color=r.tred?XR:(r.red&&v?XRD:r.green&&v?XG:'232323');bold=true}
+      return {text:fmt(v),options:{fill:{color:tot?XT:'FFFFFF'},color,bold,fontSize:r.top?Math.min(10,fs+1):fs,align:'center',valign:'middle',border:B,margin:[0.01,0.02,0.01,0.02]}}};
+    cols.forEach(([id,cs])=>row.push(num(cnt(r,cs),false)));row.push(num(cnt(r,all),true));rows.push(row)});
+  sl.addTable(rows,{x,y,colW:[...cw,...Array(n).fill(cx),tw],rowH:[vert?0.95:0.45,...Array(FLUXROWS.length).fill(0.225)],autoPage:false})}
+function buildPPT(){
+  const pres=new PptxGenJS();pres.layout='LAYOUT_WIDE';pres.title='Analyse des alertes MVE';
+  const asof=fd(ASOFD),per=perLong(S.d0,S.d1),units=S.sel.slice();
+  const filt=S.n!=='all'?(S.n==='V'?'Vivants':'Décès'):'';
+  /* page de titre */
+  let sl=pres.addSlide();pBar(pres,sl,0.14);
+  sl.addText('Africa CDC',{x:0.55,y:0.48,w:2.3,h:0.35,fontSize:18,bold:true,color:XG,margin:0});
+  const same3=units.every(u=>lvOf(u)===3);
+  const ttl='ANALYSE DES ALERTES — '+(same3?'ZS '+units.map(nm).join(' & '):units.map(unitLab).join(' & ')).toUpperCase()+(filt?' — '+filt.toUpperCase():'');
+  sl.addText(ttl,{x:0.55,y:1.45,w:11.9,h:0.95,fontSize:ttl.length>55?26:34,bold:true,color:XN,margin:0,valign:'middle',fit:'shrink'});
+  sl.addShape(pres.shapes.RECTANGLE,{x:0.55,y:2.55,w:11.9,h:0.08,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
+  sl.addText(`Période : ${fd(S.d0)} → ${fd(S.d1)} | Relevé des données : ${asof}`,{x:0.55,y:2.85,w:11.9,h:0.35,fontSize:14,color:'5A6460',margin:0});
+  sl.addText(`Source : ${srvTxt()} — détail par source, aire de santé et contacts`,{x:0.55,y:6.75,w:11,h:0.28,fontSize:10,color:XS,margin:0});
+  /* 2 diapositives par unité : autres sources, visite à domicile */
+  const SRCG=[['Autres sources',c=>!c.g,'0'],['Visite à domicile',c=>!!c.g,'1']].filter(s=>S.g==='all'||S.g===s[2]);
+  let k=0;
+  units.forEach(u=>{const inU=CUR.filter(c=>inOU(c,u));const L=lvOf(u),kl=L+1;
+    SRCG.forEach(([sn,sf])=>{k++;const all=inU.filter(sf);
+      let cols;if(String(u).startsWith('V|')||kl>5)cols=[[u,all]];else{const by={};all.forEach(c=>{const x=anc(c)[kl];(by[x]=by[x]||[]).push(c)});cols=Object.keys(by).map(x=>[x,by[x]]).sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'))}
+      sl=pres.addSlide();pBar(pres,sl,0.11);
+      sl.addText('Africa CDC',{x:0.45,y:0.24,w:2.4,h:0.3,fontSize:15,bold:true,color:XG,margin:0});
+      sl.addText('BVD / MVE — ANALYSE DES ALERTES',{x:9.35,y:0.24,w:3.4,h:0.3,fontSize:10,bold:true,color:'50575A',margin:0,align:'right'});
+      sl.addText(`${k}. ${unitLab(u)} — ${sn} : détail par ${childLab[Math.min(kl,5)]||'unité'}${filt?' ('+filt.toLowerCase()+')':''}`,{x:0.45,y:0.76,w:12.4,h:0.55,fontSize:24,bold:true,color:XN,margin:0,fit:'shrink'});
+      sl.addShape(pres.shapes.RECTANGLE,{x:0.45,y:1.42,w:12.45,h:0.07,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
+      sl.addText(String(k).padStart(2,'0'),{x:12.25,y:7.06,w:0.5,h:0.2,fontSize:8,color:XS,margin:0,align:'right'});
+      sl.addText(`Source : ${srvTxt()}, relevé du ${asof} (prise en charge CTE comprise). Période : ${per}.`,{x:0.45,y:6.75,w:11.5,h:0.25,fontSize:9,color:XS,margin:0});
+      if(!all.length){sl.addText(`Aucune alerte « ${sn.toLowerCase()} » saisie dans DHIS2 sur la période.`,{x:0.45,y:1.8,w:12.4,h:0.4,fontSize:14,italic:true,color:XN,margin:0});return}
+      const cards=sn==='Visite à domicile'&&cols.length<=8;
+      fluxTable(sl,cols,all,0.45,1.68,cards?9.0:12.4);
+      if(cards){const sc=all.filter(c=>!c.co).length,pr=all.filter(c=>c.val&&c.prl).length;
+        [['ALERTES NOTIFIÉES',all.length,XT,XG,1.68],['SANS CONCLUSION',sc,'FFF8DC',XY,2.93],['PRÉLEVÉES',pr,'FDECEF',XR,4.18]].forEach(([t,v,bg,bar,y])=>{
+          sl.addShape(pres.shapes.RECTANGLE,{x:9.8,y,w:3.05,h:1.05,fill:{color:bg},line:{color:bg,width:0},shadow:SH});
+          sl.addShape(pres.shapes.RECTANGLE,{x:9.8,y,w:0.08,h:1.05,fill:{color:bar},line:{color:bar,width:0}});
+          sl.addText(t,{x:10.0,y:y+0.12,w:2.75,h:0.25,fontSize:8,bold:true,color:'41484A',margin:0});
+          sl.addText(fmt(v),{x:10.0,y:y+0.42,w:2.75,h:0.5,fontSize:24,bold:true,color:'232323',margin:0})});
+        const t0=cols[0];if(t0)sl.addText(`${childLab[Math.min(kl,5)]==='aire de santé'?'Aire':'Unité'} principale : ${nm(t0[0])} (${fmt(t0[1].length)} alertes, ${Math.round(100*t0[1].length/all.length)} %).`,{x:9.8,y:5.38,w:3.05,h:0.5,fontSize:10,color:XN,margin:0,valign:'top'})}
+      const ins=cols.slice(0,3).map(([id,cs])=>`${nm(id)} à ${Math.round(100*cs.filter(c=>c.co==='VAL'||c.co==='INV').length/cs.length)} % alertes vérifiées`).join(', ');
+      if(cards&&ins)sl.addText(ins+'.',{x:0.45,y:6.41,w:12.4,h:0.29,fontSize:11,italic:true,color:XN,margin:0})})});
+  /* diapositive(s) des problèmes détectés */
+  k=probSlides(pres,k,asof,per,filt);
+  const fn=('Flux_dInfo_'+units.map(nm).join('_')+'_'+S.d0+'_au_'+S.d1).replace(/[^\w.-]+/g,'_').slice(0,120)+'.pptx';
+  return pres.writeFile({fileName:fn})}
+const SEVL={crit:['CRITIQUE',XR,'FFFFFF','FDECEF'],warn:['ATTENTION',XY,'232323','FFF8DC'],info:['INFO','2F6FB3','FFFFFF','EAF1FA']};
+function probSlides(pres,k,asof,per,filt){
+  const P=problems(CUR);const top=list=>{const by={};list.forEach(c=>{const x=colKey(c);by[x]=(by[x]||0)+1});
+    return Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([x,n])=>`${nm(x)} (${n})`).join(', ')};
+  const zone=S.sel.map(unitLab).join(' & ');
+  const PER=16,pages=Math.max(1,Math.ceil(P.length/PER));
+  const B={type:'solid',pt:0.5,color:XB},M=[0.01,0.06,0.01,0.06];
+  for(let pg=0;pg<pages;pg++){k++;const sl=pres.addSlide();pBar(pres,sl,0.11);
+    sl.addText('Africa CDC',{x:0.45,y:0.24,w:2.4,h:0.3,fontSize:15,bold:true,color:XG,margin:0});
+    sl.addText('BVD / MVE — ANALYSE DES ALERTES',{x:9.35,y:0.24,w:3.4,h:0.3,fontSize:10,bold:true,color:'50575A',margin:0,align:'right'});
+    sl.addText(`${k}. ${zone} — Problèmes détectés${filt?' ('+filt.toLowerCase()+')':''}${pages>1?` (${pg+1}/${pages})`:''}`,{x:0.45,y:0.76,w:12.4,h:0.55,fontSize:24,bold:true,color:XN,margin:0,fit:'shrink'});
+    sl.addShape(pres.shapes.RECTANGLE,{x:0.45,y:1.42,w:12.45,h:0.07,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
+    sl.addText(String(k).padStart(2,'0'),{x:12.25,y:7.06,w:0.5,h:0.2,fontSize:8,color:XS,margin:0,align:'right'});
+    sl.addText(`Source : ${srvTxt()}, relevé du ${asof} ; rendu des résultats : système de validation du rendu (mve-rendus). Période : ${per}. ${fmt(CUR.length)} alertes contrôlées.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
+    if(!P.length){sl.addText('Aucun problème détecté pour cette sélection.',{x:0.45,y:1.8,w:12.4,h:0.4,fontSize:14,italic:true,color:XN,margin:0});break}
+    /* résumé par niveau */
+    let x=0.45;['crit','warn','info'].forEach(sv=>{const n=P.filter(p=>p.sev===sv).length;if(!n)return;const [lb,bg,fg,lt]=SEVL[sv];
+      sl.addShape(pres.shapes.RECTANGLE,{x,y:1.62,w:2.1,h:0.3,fill:{color:lt},line:{color:lt,width:0}});
+      sl.addShape(pres.shapes.RECTANGLE,{x,y:1.62,w:0.06,h:0.3,fill:{color:bg},line:{color:bg,width:0}});
+      sl.addText([{text:String(n)+' ',options:{bold:true,fontSize:11,color:'232323'}},{text:(lb==='INFO'?'information':lb.toLowerCase())+(n>1?'s':''),options:{fontSize:9,color:'41484A'}}],{x:x+0.14,y:1.62,w:1.9,h:0.3,margin:0,valign:'middle'});x+=2.25});
+    const H=t=>({text:t,options:{fill:{color:XH},color:'FFFFFF',bold:true,fontSize:8.5,fontFace:NARROW,align:'center',valign:'middle',border:B,margin:M}});
+    const rows=[[H('Niveau'),H('Nb'),H('Problème'),H('Action recommandée'),H('Surtout')]];
+    P.slice(pg*PER,(pg+1)*PER).forEach((p,i)=>{const [lb,bg,fg,lt]=SEVL[p.sev];const f=i%2?XI:'FFFFFF';
+      rows.push([{text:lb,options:{fill:{color:bg},color:fg,bold:true,fontSize:6.5,align:'center',valign:'middle',border:B,margin:M}},
+        {text:fmt(p.list.length),options:{fill:{color:lt},color:p.sev==='crit'?XRD:'232323',bold:true,fontSize:10,align:'center',valign:'middle',border:B,margin:M}},
+        {text:p.t,options:{fill:{color:f},color:XN,bold:true,fontSize:8.5,valign:'middle',border:B,margin:M}},
+        {text:(t=>t.charAt(0).toUpperCase()+t.slice(1))(p.w.replace(/^Action\s*:\s*/,'')),options:{fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M}},
+        {text:top(p.list),options:{fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M}}])});
+    sl.addTable(rows,{x:0.45,y:2.02,colW:[0.85,0.55,3.6,4.95,2.45],rowH:[0.26,...Array(rows.length-1).fill(0.27)],autoPage:false})}
+  return k}
+(function(){const b=document.createElement('button');b.id='pptbtn';b.className='btn sm pptb';b.textContent='Exporter PowerPoint';b.title='Télécharger la présentation PowerPoint (modèle Flux d’Info) selon le filtre affiché';b.onclick=makePPT;
+  const tt=document.querySelector('.tabtools');if(tt)tt.insertBefore(b,$('#vbtn'));else{const hb=document.querySelector('.hb');hb.insertBefore(b,hb.querySelector('.who'))}})();

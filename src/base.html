@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flux des alertes MVE — Analyse DHIS2</title>
+<style>
+:root{
+  --blue900:#093371;--blue800:#0d47a1;--blue700:#1565c0;--blue600:#147cd7;--blue050:#e8f2fd;
+  --grey900:#212934;--grey800:#404b5a;--grey700:#4a5768;--grey600:#6e7a8a;--grey500:#a0adba;--grey400:#c4cdd6;--grey300:#d5dde5;--grey200:#e8edf2;--grey100:#f3f5f7;--grey050:#f8f9fa;
+  --red800:#b71c1c;--red700:#c62828;--red050:#fff5f5;--red100:#ffe5e8;
+  --yellow800:#8d5c00;--yellow100:#fff3d6;--yellow500:#ffc324;
+  --green800:#1b5e20;--green700:#2e7d32;--green050:#f4fbf4;--green100:#e5f4e6;
+  --teal700:#00796b;
+  --header:#2c6693;
+  --shadow:0 1px 2px rgba(33,41,52,.12);
+}
+*{box-sizing:border-box;border-radius:0!important}
+html,body{margin:0;height:100%}
+body{font-family:Roboto,"Segoe UI",Arial,sans-serif;font-size:14px;color:var(--grey900);background:var(--grey100);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+/* header bar */
+.hb{height:48px;flex:0 0 48px;background:var(--header);color:#fff;display:flex;align-items:center;padding:0 12px;gap:14px}
+.hb .logo{width:32px;height:32px;background:#fff;color:var(--header);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;letter-spacing:.5px}
+.hb .title{font-size:15px;font-weight:500}
+.hb .sub{font-size:12px;opacity:.85}
+.hb .sp{flex:1}
+.hb .who{display:flex;align-items:center;gap:6px;font-size:12px}
+.hb .who input{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);color:#fff;padding:4px 8px;width:170px}
+.hb .who input::placeholder{color:rgba(255,255,255,.7)}
+/* layout */
+.app{flex:1;display:flex;min-height:0}
+.side{width:300px;flex:0 0 300px;background:#fff;border-right:1px solid var(--grey300);display:flex;flex-direction:column;min-height:0}
+.side h3{margin:0;padding:10px 14px 6px;font-size:12px;font-weight:500;color:var(--grey700);text-transform:uppercase;letter-spacing:.4px}
+.side .blk{border-bottom:1px solid var(--grey200);padding-bottom:10px}
+.main{flex:1;min-width:0;overflow:auto;padding:16px 20px 40px}
+/* affichage (show / hide) */
+.hb{padding-right:150px!important}
+.vbtn{position:fixed;top:9px;right:12px;z-index:60;background:#fff;color:var(--blue800);border:1px solid var(--blue700);padding:5px 10px;font-size:12px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.vbtn:hover{background:var(--blue050)}
+.vmenu{position:fixed;top:44px;right:12px;z-index:61;background:#fff;border:1px solid var(--grey400);box-shadow:0 4px 14px rgba(0,0,0,.2);width:290px;display:none}
+.vmenu.on{display:block}
+.vmenu h4{margin:0;padding:10px 14px 6px;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.4px;color:var(--grey700)}
+.vmenu .grp{padding:0 6px 6px;border-bottom:1px solid var(--grey200)}
+.vmenu label{display:flex;align-items:center;gap:8px;padding:5px 8px;cursor:pointer;font-size:13px}
+.vmenu label:hover{background:var(--grey100)}
+.vmenu label input{width:16px;height:16px;accent-color:var(--blue600);margin:0}
+.vmenu label small{margin-left:auto;color:var(--grey600);font-size:11px}
+.vmenu .acts{display:flex;flex-direction:column;gap:6px;padding:10px 14px}
+.vmenu .acts .btn{text-align:left}
+.sidetg{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:55;background:var(--blue700);color:#fff;border:0;width:18px;height:56px;cursor:pointer;font-size:12px;padding:0;display:none}
+body.h-side .sidetg{display:block}
+.side{position:relative}
+.sidecl{position:absolute;right:-1px;top:50%;transform:translateY(-50%);z-index:5;background:#fff;border:1px solid var(--grey300);color:var(--grey700);width:16px;height:48px;cursor:pointer;padding:0;font-size:11px}
+.sidecl:hover{background:var(--grey100)}
+body.h-hb .hb,body.h-side .side,body.h-crumb #crumb,body.h-kpis #kpis,body.h-tabs #tabs,body.h-ins .insw,body.h-note .note,body.h-foot #foot,body.h-ph .panel>.ph{display:none!important}
+body.h-hb .main{padding-top:48px}
+body.tonly .main{padding:48px 10px 10px}
+body.tonly .tw{max-height:calc(100vh - 70px)}
+@media print{.vbtn,.vmenu,.sidetg,.sidecl{display:none!important}}
+/* org unit tree */
+.tree{overflow:auto;flex:1;min-height:180px;padding:2px 6px 10px}
+.tsearch{margin:0 14px 6px;display:flex}
+.tsearch input{flex:1;border:1px solid var(--grey400);padding:6px 8px;background:#fff}
+.node{display:flex;align-items:center;min-height:26px;cursor:pointer;user-select:none;white-space:nowrap}
+.node .tg{width:22px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--grey600);flex:0 0 22px}
+.node .tg svg{transition:transform .1s}
+.node.open>.tg svg{transform:rotate(90deg)}
+.node .lb{padding:3px 6px;flex:1;overflow:hidden;text-overflow:ellipsis}
+.node .lb small{color:var(--grey600);margin-left:4px}
+.node:hover .lb{background:var(--grey100)}
+.node .cb{width:16px;height:16px;flex:0 0 16px;border:2px solid var(--grey600);background:#fff;margin:0 6px 0 2px;display:flex;align-items:center;justify-content:center}
+.node .cb svg{display:none}
+.node.sel .cb{background:var(--blue600);border-color:var(--blue600)}
+.node.sel .cb svg{display:block}
+.node.part:not(.sel) .cb::after{content:'';width:8px;height:2px;background:var(--grey700)}
+.node.sel .lb{background:var(--blue050);color:var(--blue800);font-weight:500}
+.node.part:not(.sel) .lb{font-weight:500;color:var(--grey900)}
+.tfoot{border-top:1px solid var(--grey200);padding:8px 14px 2px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--grey700)}
+.tfoot .r{display:flex;align-items:center;gap:6px}
+.tfoot select{flex:1;border:1px solid var(--grey400);padding:5px 6px;background:#fff;font-size:12px}
+.selchips{display:flex;flex-wrap:wrap;gap:4px}
+.selchips span{background:var(--blue050);border:1px solid var(--blue600);color:var(--blue800);padding:1px 4px 1px 6px;font-size:11px;display:flex;align-items:center;gap:4px}
+.selchips span b{cursor:pointer;font-weight:700;padding:0 2px}
+.node .lvl{font-size:10px;color:var(--grey600);border:1px solid var(--grey300);padding:0 4px;margin-left:6px}
+.kids{padding-left:16px}
+.crumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px;color:var(--grey700);margin-bottom:12px}
+.crumb a{color:var(--blue700);cursor:pointer;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.crumb .lv{font-size:11px;color:var(--grey600);margin-left:6px;border:1px solid var(--grey300);padding:1px 6px;background:#fff}
+/* form controls */
+.fld{padding:4px 14px}
+.fld label{display:block;font-size:12px;color:var(--grey700);margin-bottom:4px}
+.fld input[type=date],.fld select{width:100%;border:1px solid var(--grey400);padding:6px 8px;background:#fff}
+.row2{display:flex;gap:8px}.row2>div{flex:1}
+.seg{display:flex;border:1px solid var(--grey400)}
+.seg button{flex:1;background:#fff;border:0;border-right:1px solid var(--grey400);padding:6px 4px;font-size:12px;cursor:pointer;color:var(--grey800)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--blue700);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chips button{border:1px solid var(--grey400);background:#fff;padding:3px 8px;font-size:12px;cursor:pointer}
+.chips button:hover{background:var(--grey100)}
+.btn{border:1px solid var(--grey500);background:#fff;padding:6px 12px;cursor:pointer;font-size:13px;color:var(--grey900)}
+.btn:hover{background:var(--grey100)}
+.btn.primary{background:var(--blue700);border-color:var(--blue800);color:#fff}
+.btn.primary:hover{background:var(--blue800)}
+.btn.sm{padding:3px 8px;font-size:12px}
+/* cards */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--grey300);border-top:3px solid var(--blue600);padding:10px 12px;cursor:pointer}
+.kpi:hover{box-shadow:var(--shadow)}
+.kpi .k{font-size:11px;color:var(--grey700);text-transform:uppercase;letter-spacing:.3px;min-height:28px}
+.kpi .v{font-size:26px;font-weight:500;margin-top:2px}
+.kpi .s{font-size:12px;color:var(--grey600);margin-top:2px}
+.kpi.red{border-top-color:var(--red700)}.kpi.green{border-top-color:var(--green700)}.kpi.yellow{border-top-color:var(--yellow500)}.kpi.teal{border-top-color:var(--teal700)}
+.panel{background:#fff;border:1px solid var(--grey300);margin-bottom:16px}
+.panel>.ph{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--grey200)}
+.panel>.ph h2{margin:0;font-size:15px;font-weight:500}
+.panel>.ph .sp{flex:1}
+.panel>.pb{padding:12px 14px}
+.muted{color:var(--grey600);font-size:12px}
+/* tabs */
+.tabs{display:flex;border-bottom:1px solid var(--grey300);margin-bottom:14px;background:#fff}
+.tabs button{border:0;background:none;padding:11px 16px;cursor:pointer;color:var(--grey700);border-bottom:3px solid transparent;font-weight:500}
+.tabs button.on{color:var(--blue800);border-bottom-color:var(--blue600)}
+.tabs button .cnt{background:var(--red700);color:#fff;font-size:11px;padding:1px 6px;margin-left:6px}
+/* problems */
+.probs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.prob{border:1px solid var(--grey300);border-left:4px solid var(--grey500);background:#fff;padding:10px 12px;cursor:pointer;display:flex;gap:10px}
+.prob:hover{box-shadow:var(--shadow)}
+.prob.crit{border-left-color:var(--red700);background:var(--red050)}
+.prob.warn{border-left-color:var(--yellow500);background:#fffcf3}
+.prob.info{border-left-color:var(--blue600)}
+.prob .n{font-size:24px;font-weight:500;min-width:44px;text-align:right}
+.prob.crit .n{color:var(--red700)}.prob.warn .n{color:var(--yellow800)}
+.prob .t{font-weight:500;font-size:13px}
+.prob .d{font-size:12px;color:var(--grey700);margin-top:3px;line-height:1.35}
+.prob .w{font-size:11px;color:var(--grey600);margin-top:4px}
+.sev{font-size:10px;font-weight:700;padding:1px 5px;text-transform:uppercase;letter-spacing:.3px;display:inline-block}
+.sev.crit{background:var(--red700);color:#fff}.sev.warn{background:var(--yellow500);color:var(--grey900)}.sev.info{background:var(--blue600);color:#fff}
+.ok{padding:14px;background:var(--green050);border:1px solid var(--green100);color:var(--green800)}
+.insight{border:1px solid var(--grey300);border-left:4px solid var(--teal700);padding:8px 12px;margin-bottom:6px;background:#fff;font-size:13px}
+/* flux table */
+.tw{overflow:auto;max-height:calc(100vh - var(--twoff,230px));border:1px solid var(--grey300);background:#fff}
+table.ft{border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:100%}
+table.ft th,table.ft td{border-right:1px solid var(--grey200);border-bottom:1px solid var(--grey200);padding:5px 8px;white-space:nowrap}
+table.ft thead th{position:sticky;top:0;background:var(--grey100);z-index:2;font-weight:500;color:var(--grey800);text-align:center;vertical-align:bottom;border-bottom:1px solid var(--grey400)}
+table.ft thead th.vert{writing-mode:vertical-rl;transform:rotate(180deg);height:120px;text-align:left;padding:8px 4px;max-width:30px}
+table.ft .c0{position:sticky;left:0;background:#fff;z-index:1;font-weight:500;min-width:44px;max-width:44px;text-align:center;font-size:10px;letter-spacing:.4px;color:var(--grey700);writing-mode:vertical-rl;transform:rotate(180deg)}
+table.ft .c1{position:sticky;left:44px;background:#fff;z-index:1;min-width:250px;text-align:left}
+table.ft thead .c0,table.ft thead .c1{z-index:3;background:var(--grey100);writing-mode:horizontal-tb;transform:none}
+table.ft td.num{text-align:right;cursor:pointer;min-width:54px}
+table.ft td.num:hover{background:var(--blue050)!important;outline:1px solid var(--blue600)}
+table.ft td.z{color:var(--grey500)}
+table.ft td.tot{background:var(--grey100);font-weight:700}
+table.ft tr.sub td.c1{padding-left:24px;color:var(--grey700)}
+table.ft tr.k td.c1{font-weight:500}
+table.ft td.bad{color:var(--red700);font-weight:500}
+table.ft td.good{color:var(--green700);font-weight:500}
+table.ft td .pct{display:block;font-size:10px;color:var(--grey600);font-weight:400}
+.g-not{background:#eef4fb!important}.g-ver{background:#f5f7f9!important}.g-pre{background:#eef7f1!important}.g-ana{background:#f3eefa!important}.g-iss{background:#fff5f5!important}.g-ren{background:#fff8e6!important}.g-con{background:#fffbe9!important}.g-cte{background:#e9f6f5!important}
+/* lists */
+table.lt{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}
+table.lt th{text-align:left;background:var(--grey100);font-weight:500;color:var(--grey800);padding:7px 8px;border-bottom:1px solid var(--grey400);position:sticky;top:0;z-index:1}
+table.lt td{padding:6px 8px;border-bottom:1px solid var(--grey200);vertical-align:top}
+table.lt tr.click{cursor:pointer}
+table.lt tr.click:hover td{background:var(--blue050)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border:1px solid var(--grey400);background:#fff;margin:1px 2px 1px 0}
+.tag.pos{border-color:var(--red700);color:#fff;background:var(--red700)}
+.tag.neg{border-color:var(--green700);color:var(--green800);background:var(--green050)}
+.tag.dcd{border-color:var(--grey800);background:var(--grey800);color:#fff}
+.tag.viv{border-color:var(--teal700);color:var(--teal700)}
+.tag.warn{border-color:var(--yellow500);background:var(--yellow100);color:var(--yellow800)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.toolbar input[type=search]{border:1px solid var(--grey400);padding:6px 8px;min-width:240px;background:#fff}
+.toolbar select{border:1px solid var(--grey400);padding:6px 8px;background:#fff}
+.pager{display:flex;gap:6px;align-items:center;justify-content:flex-end;padding:8px 0;font-size:12px;color:var(--grey700)}
+.lwrap{max-height:calc(100vh - 300px);overflow:auto;border:1px solid var(--grey300)}
+input.chk{width:16px;height:16px;cursor:pointer;accent-color:var(--blue700)}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(33,41,52,.55);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 20px;overflow:auto}
+.ov.on{display:flex}
+.md{background:#fff;width:min(980px,100%);box-shadow:0 8px 28px rgba(0,0,0,.3);border-top:4px solid var(--blue700)}
+.md .mh{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-bottom:1px solid var(--grey200)}
+.md .mh h2{margin:0;font-size:18px;font-weight:500}
+.md .mh .x{margin-left:auto;border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--grey700)}
+.md .mb{padding:14px 18px;max-height:calc(100vh - 160px);overflow:auto}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--grey200);margin-bottom:14px}
+.grid4>div{padding:8px 10px;border-right:1px solid var(--grey200);border-bottom:1px solid var(--grey200)}
+.grid4 b{display:block;font-size:11px;color:var(--grey600);font-weight:500;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px}
+.tl{position:relative;margin:6px 0 4px 6px;padding-left:26px;border-left:2px solid var(--grey300)}
+.st{position:relative;padding:0 0 14px}
+.st .dot{position:absolute;left:-36px;top:0;width:18px;height:18px;background:#fff;border:2px solid var(--grey400);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.st.done .dot{border-color:var(--green700);background:var(--green700);color:#fff}
+.st.bad .dot{border-color:var(--red700);background:var(--red700);color:#fff}
+.st.wait .dot{border-color:var(--yellow500);background:var(--yellow100)}
+.st.na .dot{border-color:var(--grey300)}
+.st .h{font-weight:500}
+.st .h small{font-weight:400;color:var(--grey600);margin-left:8px}
+.st .b{font-size:12.5px;color:var(--grey800);margin-top:3px}
+.st.na .h{color:var(--grey500)}
+.mprob{background:var(--red050);border:1px solid var(--red100);padding:8px 12px;margin-bottom:12px;font-size:13px}
+.mprob li{margin:2px 0}
+.note{font-size:12px;color:var(--grey600);margin-top:10px}
+.foot{font-size:11px;color:var(--grey600);margin-top:18px}
+@media (max-width:900px){.side{display:none}}
+@media print{.side,.hb .who,.tabs,.toolbar{display:none}.main{overflow:visible}.tw,.lwrap{max-height:none}}
+</style>
+</head>
+<body>
+<header class="hb">
+  <div class="logo">MVE</div>
+  <div><div class="title">Flux des alertes MVE — de la notification à la prise en charge</div><div class="sub" id="hbsub"></div></div>
+  <div class="sp"></div>
+  <div class="who">Validé par&nbsp;<input id="who" placeholder="Votre nom"></div>
+</header>
+<button class="vbtn" id="vbtn" title="Choisir ce qui est affiché"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 3h12M1 7h12M1 11h12" stroke="currentColor" stroke-width="1.6"/></svg>Affichage</button>
+<div class="vmenu" id="vmenu">
+  <div class="acts">
+    <button class="btn primary" id="v-tonly">Afficher seulement le tableau</button>
+    <button class="btn" id="v-all">Tout afficher</button>
+  </div>
+  <h4>Éléments affichés</h4>
+  <div class="grp" id="vchk"></div>
+</div>
+<button class="sidetg" id="sidetg" title="Afficher le panneau de gauche">›</button>
+<div class="app">
+  <aside class="side"><button class="sidecl" id="sidecl" title="Masquer le panneau de gauche">‹</button>
+    <div class="blk" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <h3>Unité d'organisation</h3>
+      <div class="tsearch"><input id="tq" placeholder="Rechercher ZS, aire, village…"></div>
+      <div class="tree" id="tree"></div>
+      <div class="tfoot">
+        <div class="r"><span id="selinfo"></span><div class="sp" style="flex:1"></div><button class="btn sm" id="desel">Désélectionner tout</button></div>
+        <div class="selchips" id="selchips"></div>
+        <div class="r"><span>Colonnes par</span><select id="lvlsel"><option value="">Niveau inférieur (auto)</option><option value="3">Zone de santé</option><option value="4">Aire de santé</option><option value="5">Village</option></select></div>
+      </div>
+    </div>
+    <div class="blk">
+      <h3>Période de notification</h3>
+      <div class="fld row2"><div><label>Du</label><input type="date" id="d0"></div><div><label>Au</label><input type="date" id="d1"></div></div>
+      <div class="fld"><div class="chips" id="presets"></div></div>
+    </div>
+    <div class="blk">
+      <h3>Filtres</h3>
+      <div class="fld"><label>Source de l'alerte</label><div class="seg" id="fg"><button data-v="all" class="on">Toutes</button><button data-v="0">Autres sources</button><button data-v="1">Visite à domicile</button></div></div>
+      <div class="fld"><label>État à la notification</label><div class="seg" id="fn"><button data-v="all" class="on">Tous</button><button data-v="V">Vivants</button><button data-v="D">Décès</button></div></div>
+      <div class="fld" style="padding-top:10px"><button class="btn sm" id="reset">Réinitialiser les filtres</button></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb" id="crumb"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="tabs" id="tabs">
+      <button data-t="flux" class="on">Tableau de flux</button>
+      <button data-t="prob">Problèmes détectés<span class="cnt" id="pcnt">0</span></button>
+      <button data-t="rend">Résultats rendus (validation)</button>
+      <button data-t="cases">Liste des cas</button>
+    </div>
+    <section id="v-flux"></section>
+    <section id="v-prob" hidden></section>
+    <section id="v-rend" hidden></section>
+    <section id="v-cases" hidden></section>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+<div class="ov" id="ov"><div class="md" id="md"></div></div>
+<script>
+const DATA=/*__DATA__*/;
+</script>
+<script>
+"use strict";
+/* ---------- decoding ---------- */
+const OU=DATA.ou; // id -> [name, level, parentId]
+const LABS=DATA.labs;
+const SRC=DATA.src;
+const ASOF=DATA.asof; // 'YYYY-MM-DD HH:MM'
+const ASOFD=ASOF.slice(0,10);
+const K=DATA.keys;
+const CASES=DATA.cases.map(r=>{const c={};K.forEach((k,i)=>c[k]=r[i]);return c});
+CASES.forEach(c=>{
+  c.d=c.dt.slice(0,10);
+  c.ver=c.co==='VAL'||c.co==='INV';
+  c.val=c.co==='VAL';
+  c.prl=c.pr.length>0;
+  c.res=c.lb.filter(l=>['POS','NEG','INV'].includes(l[5]));
+  c.ana=c.res.length>0;
+  c.posi=c.lb.some(l=>l[5]==='POS');
+  c.vkey=c.a+'|'+(c.vil||'');
+});
+// villages as virtual org units (level 5) under each aire
+const VIL={};
+CASES.forEach(c=>{const id='V|'+c.vkey;if(!VIL[id])VIL[id]=[c.vil||'(Village non renseigné)',5,c.a];c.v=id});
+Object.assign(OU,VIL);
+const CH={};Object.entries(OU).forEach(([id,o])=>{if(o[2]){(CH[o[2]]=CH[o[2]]||[]).push(id)}});
+const LVL={1:'Pays',2:'Province',3:'Zone de santé',4:'Aire de santé',5:'Village'};
+function anc(c){return {2:DATA.prov,3:c.z,4:c.a,5:c.v}}
+const nm=id=>OU[id]?OU[id][0]:id;
+/* ---------- validation store (résultats rendus) ---------- */
+const SKEY='mve_rendus_v1';
+let REND={};try{REND=JSON.parse(localStorage.getItem(SKEY)||'{}')}catch(e){REND={}}
+const saveRend=()=>{try{localStorage.setItem(SKEY,JSON.stringify(REND))}catch(e){}};
+const whoI=document.getElementById('who');whoI.value=localStorage.getItem('mve_who')||'';whoI.oninput=()=>localStorage.setItem('mve_who',whoI.value);
+const isRend=ev=>!!REND[ev];
+/* ---------- state ---------- */
+const S={sel:[DATA.prov],lvl:'',d0:DATA.d0,d1:DATA.d1,g:'all',n:'all',tab:'flux',open:{[DATA.root]:1,[DATA.prov]:1}};
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const fmt=n=>n.toLocaleString('fr-FR');
+const fd=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'';
+const fdt=s=>s?fd(s)+(s.length>10&&s.slice(11,16)!=='00:00'?' '+s.slice(11,16):''):'';
+const hoursSince=s=>{if(!s)return 0;const a=new Date(ASOF.replace(' ','T'));const b=new Date((s.length>10?s:s+' 00:00').replace(' ','T'));return (a-b)/36e5};
+const RES={POS:'Positif',NEG:'Négatif',INV:'Invalide'};
+const CON={VAL:'Validée',INV:'Invalidée',Enc:'En cours de vérification',Ninv:'Non investiguée'};
+const NAT={V:'Vivant',D:'Décès'};
+const TYP={S:'Sang complet',EB:'Écouvillon buccal',AP:'Autre prélèvement'};
+const MACH={BG:'Biofire Global',GX:'GeneXpert',PCRA:'PCR Altona',ROE:'Radi One – Ebola',BIORAD:'BIORAD'};
+const labName=l=>l[2]?(LABS[l[2]]||l[2]):'Non renseigné';
+const isRepeat=l=>l[4]&&l[4]!=='1P';
+/* ---------- filtering ---------- */
+function inOU(c,id){if(id===DATA.root||id===DATA.prov)return true;const o=OU[id];if(!o)return false;const lv=o[1];return anc(c)[lv]===id}
+Object.defineProperty(S,'ou',{get(){return S.sel[0]||DATA.prov}});
+const ancIds=id=>{const a=[];let p=OU[id]&&OU[id][2];while(p){a.push(p);p=OU[p]&&OU[p][2]}return a};
+const lvOf=id=>OU[id]?OU[id][1]:2;
+function filtered(){const sel=S.sel.length?S.sel:[DATA.prov];return CASES.filter(c=>c.d>=S.d0&&c.d<=S.d1&&(S.g==='all'||String(c.g)===S.g)&&(S.n==='all'||c.na===S.n)&&sel.some(id=>inOU(c,id)))}
+/* column level: explicit level, else the selected units themselves when several, else the level below */
+function colLevel(){if(S.lvl)return +S.lvl;if(S.sel.length>1)return 0;return Math.min(lvOf(S.ou)+1,5)}
+function colKey(c){const L=colLevel();if(L)return anc(c)[L];return S.sel.find(id=>inOU(c,id))}
+/* ---------- indicators ---------- */
+// type 'c' = count of cases ; 'e' = count of lab results (events) ; 's' = sum
+const resEv=c=>c.res;
+const IND=[
+ {grp:'NOTIFICATION',cls:'g-not',rows:[
+  {id:'not',lb:'Alertes notifiées',k:1,f:c=>true},
+  {id:'not_v',lb:'dont vivants',sub:1,f:c=>c.na==='V'},
+  {id:'not_d',lb:'dont décès',sub:1,f:c=>c.na==='D'},
+  {id:'not_x',lb:'dont état non renseigné',sub:1,f:c=>!c.na,bad:1}]},
+ {grp:'VÉRIFICATION',cls:'g-ver',rows:[
+  {id:'ver',lb:'Alertes vérifiées (validées + invalidées)',k:1,f:c=>c.ver,pct:'not'},
+  {id:'val',lb:'Validées',sub:1,f:c=>c.val,pct:'not'},
+  {id:'inv',lb:'Invalidées',sub:1,f:c=>c.co==='INV'},
+  {id:'enc',lb:'En cours de vérification',sub:1,f:c=>c.co==='Enc'},
+  {id:'sans',lb:'Sans conclusion',sub:1,f:c=>!c.co||c.co==='Ninv',bad:1}]},
+ {grp:'PRÉLÈVEMENT',cls:'g-pre',rows:[
+  {id:'prl',lb:'Validées prélevées',k:1,f:c=>c.val&&c.prl,pct:'val'},
+  {id:'nprl',lb:'Validées non prélevées',sub:1,f:c=>c.val&&!c.prl,bad:1},
+  {id:'prl_e',lb:'Total prélèvements (échantillons)',k:1,t:'e',f:c=>c.pr},
+  {id:'att',lb:'Prélèvements en attente de résultat',sub:1,t:'s',f:c=>Math.max(0,c.pr.length-c.res.length),bad:1}]},
+ {grp:'ANALYSE',cls:'g-ana',rows:[
+  {id:'ana',lb:'Total analysés',k:1,t:'e',f:c=>c.res,pct:'prl_e'},
+  {id:'ana_sp',lb:'dont résultats sans prélèvement saisi',sub:1,t:'s',f:c=>Math.max(0,c.res.length-c.pr.length),bad:1},
+  {id:'ana_v',lb:'dont vivants',sub:1,t:'e',f:c=>c.res.filter(l=>l[7]!=='D'&&c.na!=='D')},
+  {id:'ana_d',lb:'dont décès',sub:1,t:'e',f:c=>c.res.filter(l=>l[7]==='D'||c.na==='D')},
+  {id:'ana_p1',lb:'Analyses positives',k:1,t:'e',f:c=>c.res.filter(l=>l[5]==='POS'&&!isRepeat(l)),pct:'ana'},
+  {id:'ana_n1',lb:'Analyses négatives',k:1,t:'e',f:c=>c.res.filter(l=>l[5]==='NEG'&&!isRepeat(l)),pct:'ana'},
+  {id:'ana_rn',lb:'Reprélèvements négatifs',k:1,t:'e',f:c=>c.res.filter(l=>l[5]==='NEG'&&isRepeat(l))},
+  {id:'ana_rp',lb:'Reprélèvements positifs',k:1,t:'e',f:c=>c.res.filter(l=>l[5]==='POS'&&isRepeat(l))},
+  {id:'conf',lb:'Cas confirmés',k:1,f:c=>c.posi},
+  {id:'conf_v',lb:'dont vivants',sub:1,f:c=>c.posi&&c.na!=='D'},
+  {id:'conf_d',lb:'dont décès',sub:1,f:c=>c.posi&&c.na==='D'},
+  {id:'nc',lb:'Non cas',k:1,f:c=>c.ana&&!c.posi&&c.res.some(l=>l[5]==='NEG')}]},
+ {grp:'RÉSULTATS RENDUS',cls:'g-ren',rows:[
+  {id:'ren',lb:'Résultats rendus (validés)',k:1,t:'e',f:c=>c.res.filter(l=>isRend(l[0])),pct:'ana'},
+  {id:'ren_v',lb:'dont vivants',sub:1,t:'e',f:c=>c.res.filter(l=>isRend(l[0])&&l[7]!=='D'&&c.na!=='D')},
+  {id:'ren_d',lb:'dont décès',sub:1,t:'e',f:c=>c.res.filter(l=>isRend(l[0])&&(l[7]==='D'||c.na==='D'))},
+  {id:'ren_n',lb:'Résultats non rendus',sub:1,t:'e',f:c=>c.res.filter(l=>!isRend(l[0])),bad:1}]},
+ {grp:'CONTACTS',cls:'g-con',rows:[
+  {id:'ct',lb:'Contacts listés',k:1,t:'s',f:c=>c.posi?c.nc:0},
+  {id:'ct_a',lb:'Confirmés avec contacts',sub:1,f:c=>c.posi&&c.nc>0},
+  {id:'ct_s',lb:'Confirmés sans contact',sub:1,f:c=>c.posi&&!c.nc,bad:1}]},
+ {grp:'PRISE EN CHARGE CTE',cls:'g-cte',rows:[
+  {id:'cte',lb:'Admis au CTE (toutes alertes)',k:1,f:c=>!!c.pec},
+  {id:'cte_cv',lb:'Confirmés vivants (attendus au CTE)',sub:1,f:c=>c.posi&&c.na!=='D'},
+  {id:'cte_va',lb:'Confirmés vivants admis au CTE',sub:1,f:c=>c.posi&&c.na!=='D'&&!!c.pec,pct:'cte_cv'},
+  {id:'cte_vn',lb:'Confirmés vivants non enregistrés PEC',sub:1,f:c=>c.posi&&c.na!=='D'&&!c.pec,bad:1}]}
+];
+const ROWS={};IND.forEach(g=>g.rows.forEach(r=>{r.grp=g;ROWS[r.id]=r}));
+function val(r,cs){let n=0;for(const c of cs){const v=r.f(c);if(r.t==='e')n+=v.length;else if(r.t==='s')n+=v;else if(v)n++}return n}
+function casesOf(r,cs){return cs.filter(c=>{const v=r.f(c);return r.t==='e'?v.length>0:r.t==='s'?v>0:v})}
+/* ---------- problems engine ---------- */
+function problems(cs){
+  const P=[];
+  const add=(id,sev,t,d,w,list)=>{if(list.length)P.push({id,sev,t,d,w,list})};
+  add('sans48','crit','Alertes sans conclusion depuis plus de 48 h','Alertes notifiées sans vérification (ni validée ni invalidée) après 48 heures.','Action : relancer les équipes de vérification de l’aire.',cs.filter(c=>(!c.co||c.co==='Ninv')&&hoursSince(c.dt)>48));
+  add('sans24','warn','Alertes sans conclusion (24–48 h)','Alertes notifiées non encore vérifiées entre 24 et 48 heures.','Action : vérifier avant 48 h.',cs.filter(c=>(!c.co||c.co==='Ninv')&&hoursSince(c.dt)>24&&hoursSince(c.dt)<=48));
+  add('enc48','warn','Vérification « en cours » depuis plus de 48 h','Conclusion « En cours de vérification » qui n’a pas évolué.','Action : clôturer la vérification (Validée / Invalidée).',cs.filter(c=>c.co==='Enc'&&hoursSince(c.dt)>48));
+  add('dcdnp','crit','Décès validés non prélevés','Alertes décès validées sans prélèvement (écouvillon) saisi : risque de cas non documenté.','Action : prélever l’écouvillon buccal avant l’EDS et saisir le prélèvement.',cs.filter(c=>c.val&&!c.prl&&c.na==='D'));
+  add('valnp','crit','Alertes validées non prélevées (> 24 h)','Alertes validées sans prélèvement saisi plus de 24 heures après la notification.','Action : prélever ou corriger la conclusion ; vérifier la saisie du prélèvement.',cs.filter(c=>c.val&&!c.prl&&c.na!=='D'&&hoursSince(c.dt)>24));
+  add('valni','warn','Alertes validées sans investigation','Alertes validées sans fiche d’investigation FHV saisie.','Action : compléter la fiche d’investigation dans DHIS2.',cs.filter(c=>c.val&&!c.iv));
+  add('attres','crit','Prélevées sans résultat depuis plus de 48 h','Échantillons prélevés dont aucun résultat n’est saisi après 48 heures (résultat attendu en retard).','Action : suivre l’échantillon au laboratoire (acheminement, analyse, saisie).',cs.filter(c=>c.prl&&!c.ana&&hoursSince(c.pr.map(p=>p[0]).sort()[0]||c.dt)>48));
+  add('nonrend','warn','Résultats analysés non rendus depuis plus de 24 h','Résultats saisis au laboratoire mais pas encore validés comme rendus à la famille / l’équipe.','Action : rendre le résultat puis cocher « rendu » dans l’onglet Résultats rendus.',cs.filter(c=>c.res.some(l=>!isRend(l[0])&&hoursSince(l[1])>24)));
+  add('possansval','crit','Cas positifs sans conclusion « Validée »','Un résultat positif existe mais la conclusion de l’alerte n’est pas « Validée ».','Action : corriger la conclusion de la notification.',cs.filter(c=>c.posi&&c.co!=='VAL'));
+  add('confnc','crit','Cas confirmés sans contact listé','Cas confirmés sans aucun contact enregistré dans le programme de suivi des contacts.','Action : lister les contacts dans les 24 h suivant la confirmation.',cs.filter(c=>c.posi&&!c.nc));
+  add('cvpec','crit','Confirmés vivants non enregistrés dans la PEC','Cas confirmés vivants sans enregistrement de prise en charge (CTE) dans DHIS2.','Action : vérifier l’admission au CTE et saisir la fiche « Prise en charge ».',cs.filter(c=>c.posi&&c.na!=='D'&&!c.pec));
+  add('labid','warn','Résultats sans identifiant labo ou en double','Résultat laboratoire sans identifiant labo, ou identifiant utilisé pour plusieurs patients.','Action : corriger l’identifiant labo avec le registre du laboratoire.',cs.filter(c=>c.res.some(l=>!l[3]||(DUP[l[3]]&&DUP[l[3]]>1))));
+  add('labnm','info','Résultats sans nom de laboratoire','Le laboratoire n’est pas renseigné sur le résultat.','Action : compléter le nom du laboratoire.',cs.filter(c=>c.res.some(l=>!l[2])));
+  add('natx','info','État (vivant / décès) non renseigné','La nature de l’alerte n’est pas saisie sur la fiche de notification.','Action : compléter la fiche de notification.',cs.filter(c=>!c.na));
+  const ord={crit:0,warn:1,info:2};P.sort((a,b)=>ord[a.sev]-ord[b.sev]||b.list.length-a.list.length);
+  return P;
+}
+const DUP={};CASES.forEach(c=>{const seen=new Set();c.res.forEach(l=>{if(l[3]){const k=l[3].toUpperCase();if(!seen.has(k)){seen.add(k);}}});seen.forEach(k=>{(DUP[k]=DUP[k]||new Set()).add(c.k)})});
+Object.keys(DUP).forEach(k=>DUP[k]=DUP[k].size);
+const problemsOfCase=c=>problems([c]).map(p=>p);
+function insights(cs,cols){
+  const out=[];
+  cols.forEach(([id,sub])=>{const n=sub.length;if(n<20)return;const v=sub.filter(c=>c.ver).length;const r=v/n;if(r<0.5)out.push(['crit',`<b>${esc(nm(id))}</b> : seulement ${Math.round(100*r)} % des ${fmt(n)} alertes sont vérifiées.`]);
+    const val=sub.filter(c=>c.val);if(val.length>=5){const p=val.filter(c=>c.prl).length/val.length;if(p<0.6)out.push(['warn',`<b>${esc(nm(id))}</b> : ${Math.round(100*p)} % des ${val.length} alertes validées sont prélevées.`])}});
+  const conf=cs.filter(c=>c.posi&&c.na!=='D');if(conf.length){const a=conf.filter(c=>c.pec).length;out.push([a/conf.length<0.8?'crit':'info',`${Math.round(100*(conf.length-a)/conf.length)} % des confirmés vivants (${conf.length-a} sur ${conf.length}) ne sont pas enregistrés dans la PEC.`])}
+  const res=cs.reduce((s,c)=>s+c.res.length,0);if(res){const r=cs.reduce((s,c)=>s+c.res.filter(l=>isRend(l[0])).length,0);out.push([r/res<0.5?'warn':'info',`${Math.round(100*r/res)} % des résultats analysés (${fmt(r)} sur ${fmt(res)}) sont validés comme rendus.`])}
+  return out;
+}
+/* ---------- tree ---------- */
+function childrenOf(id){return (CH[id]||[]).slice().sort((a,b)=>nm(a).localeCompare(nm(b),'fr'))}
+const countAll={};CASES.forEach(c=>{[c.z,c.a,c.v].forEach(x=>countAll[x]=(countAll[x]||0)+1)});
+function renderTree(){
+  const q=$('#tq').value.trim().toLowerCase();
+  const el=$('#tree');
+  const match=id=>nm(id).toLowerCase().includes(q);
+  const hasMatch=id=>match(id)||(OU[id][1]<5&&childrenOf(id).some(hasMatch));
+  const node=(id,depth)=>{
+    const kids=childrenOf(id).filter(k=>OU[k][1]<=5&&(!q||hasMatch(k)));
+    const open=q?true:!!S.open[id];const sel=S.sel.includes(id);const part=!sel&&S.sel.some(x=>ancIds(x).includes(id));
+    const cnt=countAll[id];
+    let h=`<div class="node${open?' open':''}${sel?' sel':''}${part?' part':''}" data-id="${esc(id)}"><span class="tg">${kids.length?'<svg width="10" height="10" viewBox="0 0 10 10"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>':''}</span><span class="cb"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 5.2l2.3 2.3L8.6 2.6" fill="none" stroke="#fff" stroke-width="1.8"/></svg></span><span class="lb">${esc(nm(id))}${cnt?`<small>(${fmt(cnt)})</small>`:''}</span></div>`;
+    if(kids.length&&open)h+=`<div class="kids">${kids.map(k=>node(k,depth+1)).join('')}</div>`;
+    return h};
+  el.innerHTML=node(DATA.root,0);
+  const n=S.sel.length;$('#selinfo').textContent=n+(n>1?' unités sélectionnées':' unité sélectionnée');
+  $('#selchips').innerHTML=n>1?S.sel.map(id=>`<span>${esc(nm(id))}<b data-id="${esc(id)}" title="Retirer">×</b></span>`).join(''):'';
+}
+function toggleSel(id){
+  if(S.sel.includes(id)){S.sel=S.sel.filter(x=>x!==id)}
+  else{S.sel=S.sel.filter(x=>!ancIds(id).includes(x)&&!ancIds(x).includes(id));S.sel.push(id);S.open[id]=1}
+  if(!S.sel.length)S.sel=[DATA.prov];
+  ancIds(id).forEach(p=>S.open[p]=1);renderTree();render()}
+$('#selchips').addEventListener('click',e=>{const b=e.target.closest('b');if(b)toggleSel(b.dataset.id)});
+$('#desel').onclick=()=>{S.sel=[DATA.prov];renderTree();render()};
+$('#lvlsel').onchange=e=>{S.lvl=e.target.value;render()};
+$('#tree').addEventListener('click',e=>{const n=e.target.closest('.node');if(!n)return;const id=n.dataset.id;
+  if(e.target.closest('.tg')){S.open[id]=!S.open[id];renderTree();return}
+  if(id===DATA.root)return;toggleSel(id)});
+$('#tq').addEventListener('input',renderTree);
+/* ---------- filters ---------- */
+function bindSeg(sel,key){document.querySelectorAll(sel+' button').forEach(b=>b.onclick=()=>{S[key]=b.dataset.v;document.querySelectorAll(sel+' button').forEach(x=>x.classList.toggle('on',x===b));render()})}
+bindSeg('#fg','g');bindSeg('#fn','n');
+const d0=$('#d0'),d1=$('#d1');d0.min=d1.min=DATA.d0;d0.max=d1.max=DATA.d1;d0.value=S.d0;d1.value=S.d1;
+d0.onchange=()=>{S.d0=d0.value||DATA.d0;render()};d1.onchange=()=>{S.d1=d1.value||DATA.d1;render()};
+const addDays=(s,n)=>{const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const PRE=[['Dernier jour',0],['3 derniers jours',2],['7 derniers jours',6],['Tout',null]];
+$('#presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('#presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=PRE[+b.dataset.i];S.d1=DATA.d1;S.d0=p[1]==null?DATA.d0:addDays(DATA.d1,-p[1]);if(S.d0<DATA.d0)S.d0=DATA.d0;d0.value=S.d0;d1.value=S.d1;render()};
+$('#reset').onclick=()=>{S.sel=[DATA.prov];S.lvl='';$('#lvlsel').value='';S.d0=DATA.d0;S.d1=DATA.d1;S.g='all';S.n='all';d0.value=S.d0;d1.value=S.d1;
+  document.querySelectorAll('#fg button,#fn button').forEach(b=>b.classList.toggle('on',b.dataset.v==='all'));renderTree();render()};
+document.getElementById('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['flux','prob','rend','cases'].forEach(t=>$('#v-'+t).hidden=t!==S.tab);render()};
+/* ---------- render ---------- */
+function crumb(){if(S.sel.length>1){const L=colLevel();$('#crumb').innerHTML=`<b>Sélection : </b>${S.sel.map(id=>esc(nm(id))).join(', ')}<span class="lv">${S.sel.length} unités</span><span class="lv">Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`;return}
+  const path=[];let p=S.ou;while(p){path.unshift(p);p=OU[p]&&OU[p][2]}
+  const lv=OU[S.ou]?OU[S.ou][1]:2;
+  $('#crumb').innerHTML=path.map((id,i)=>i<path.length-1?`<a data-id="${esc(id)}">${esc(nm(id))}</a> ›`:`<b>${esc(nm(id))}</b>`).join(' ')+`<span class="lv">${LVL[lv]}</span><span class="lv">Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`+(S.g!=='all'?`<span class="lv">${S.g==='1'?'Visite à domicile':'Autres sources'}</span>`:'')+(S.n!=='all'?`<span class="lv">${NAT[S.n]}</span>`:'');
+  $('#crumb').querySelectorAll('a').forEach(a=>a.onclick=()=>{S.sel=a.dataset.id===DATA.root?[DATA.prov]:[a.dataset.id];renderTree();render()})}
+function columns(cs){
+  const L=colLevel();
+  if(!L){return S.sel.map(id=>[id,cs.filter(c=>inOU(c,id))]).sort((a,b)=>b[1].length-a[1].length)}
+  if(S.lvl){const by={};cs.forEach(c=>{const k=anc(c)[L];(by[k]=by[k]||[]).push(c)});
+    if(L<5){const within=id=>S.sel.some(s=>s===DATA.prov||s===DATA.root||s===id||ancIds(id).includes(s));Object.keys(OU).forEach(k=>{if(OU[k][1]===L&&!k.startsWith('V|')&&within(k)&&!by[k])by[k]=[]})}
+    return Object.keys(by).map(k=>[k,by[k]]).sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'))}
+  const lv=lvOf(S.ou);
+  if(lv>=5)return [[S.ou,cs]];
+  const kl=lv+1;const by={};cs.forEach(c=>{const k=anc(c)[kl];(by[k]=by[k]||[]).push(c)});
+  let ids=childrenOf(S.ou).filter(k=>OU[k][1]===kl);
+  if(kl===5)ids=ids.filter(k=>by[k]);
+  ids.forEach(k=>by[k]=by[k]||[]);
+  Object.keys(by).forEach(k=>{if(!ids.includes(k))ids.push(k)});
+  return ids.map(k=>[k,by[k]]).sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'));
+}
+let CUR=[],COLS=[];
+function render(){
+  CUR=filtered();COLS=columns(CUR);crumb();renderKpis();
+  const P=problems(CUR);$('#pcnt').textContent=P.filter(p=>p.sev==='crit').reduce((s,p)=>s+p.list.length,0);
+  if(S.tab==='flux')renderFlux();if(S.tab==='prob')renderProb(P);if(S.tab==='rend')renderRend();if(S.tab==='cases')renderCases();
+}
+function renderKpis(){
+  const cs=CUR;const v=id=>val(ROWS[id],cs);
+  const pc=(a,b)=>b?Math.round(100*a/b)+' %':'–';
+  const K=[
+    ['Alertes notifiées',v('not'),`${fmt(v('not_v'))} vivants · ${fmt(v('not_d'))} décès`,'','not'],
+    ['Vérifiées',v('ver'),pc(v('ver'),v('not'))+' des notifiées','','ver'],
+    ['Validées',v('val'),`${fmt(v('sans'))} sans conclusion`,'yellow','val'],
+    ['Validées prélevées',v('prl'),pc(v('prl'),v('val'))+' des validées','green','prl'],
+    ['Résultats analysés',v('ana'),`${fmt(v('att'))} attendus`,'','ana'],
+    ['Cas confirmés',v('conf'),`${fmt(v('conf_v'))} vivants · ${fmt(v('conf_d'))} décès`,'red','conf'],
+    ['Résultats rendus',v('ren'),pc(v('ren'),v('ana'))+' des analysés','yellow','ren'],
+    ['Vivants admis au CTE',v('cte_va'),`sur ${fmt(v('cte_cv'))} confirmés vivants`,'teal','cte_va']];
+  $('#kpis').innerHTML=K.map(k=>`<div class="kpi ${k[3]}" data-r="${k[4]}"><div class="k">${k[0]}</div><div class="v">${fmt(k[1])}</div><div class="s">${k[2]}</div></div>`).join('');
+  $('#kpis').querySelectorAll('.kpi').forEach(e=>e.onclick=()=>openList(ROWS[e.dataset.r],CUR,'Total'));
+}
+function renderFlux(){
+  const cols=COLS;const L=colLevel();const vert=cols.length>6;
+  let h=`<div class="panel"><div class="ph"><h2>Flux des alertes par ${L?LVL[L].toLowerCase():'unité sélectionnée'}</h2><span class="muted">Cliquez sur un chiffre pour voir les cas.</span><div class="sp"></div><button class="btn sm" id="xcsv">Exporter (CSV)</button><button class="btn sm" onclick="window.print()">Imprimer</button></div>`;
+  const ins=insights(CUR,cols);
+  if(ins.length)h+=`<div class="pb insw" style="padding-bottom:4px">${ins.map(i=>`<div class="insight" style="border-left-color:${i[0]==='crit'?'var(--red700)':i[0]==='warn'?'var(--yellow500)':'var(--teal700)'}">${i[1]}</div>`).join('')}</div>`;
+  h+=`<div class="pb"><div class="tw"><table class="ft"><thead><tr><th class="c0"></th><th class="c1" style="text-align:left">Indicateur</th>${cols.map(([id])=>`<th class="${vert?'vert':''}" title="${esc(nm(id))}">${esc(nm(id))}</th>`).join('')}<th>Total</th></tr></thead><tbody>`;
+  IND.forEach(g=>{g.rows.forEach((r,i)=>{
+    const tot=val(r,CUR);
+    h+=`<tr class="${r.sub?'sub':'k'}">${i===0?`<td class="c0 ${g.cls}" rowspan="${g.rows.length}">${g.grp}</td>`:''}<td class="c1 ${g.cls}">${esc(r.lb)}</td>`;
+    cols.forEach(([id,cs],ci)=>{const n=val(r,cs);let cls='num';if(!n)cls+=' z';else if(r.bad)cls+=' bad';
+      let p='';if(r.pct&&n){const d=val(ROWS[r.pct],cs);if(d)p=`<span class="pct">${Math.round(100*n/d)} %</span>`}
+      h+=`<td class="${cls}" data-r="${r.id}" data-c="${ci}">${fmt(n)}${p}</td>`});
+    let p='';if(r.pct&&tot){const d=val(ROWS[r.pct],CUR);if(d)p=`<span class="pct">${Math.round(100*tot/d)} %</span>`}
+    h+=`<td class="num tot${r.bad&&tot?' bad':''}" data-r="${r.id}" data-c="T">${fmt(tot)}${p}</td></tr>`})});
+  h+=`</tbody></table></div><div class="note">Étapes après la vérification : dénominateur = alertes validées. Total prélèvements = Total analysés + prélèvements en attente de résultat − résultats sans prélèvement saisi. Analyse : « Total analysés », « Analyses positives » et « Analyses négatives » (1er prélèvement) et « Reprélèvements » comptent des résultats de laboratoire (une alerte peut avoir plusieurs prélèvements) ; « Cas confirmés » (au moins un résultat positif) et « Non cas » (résultats négatifs seulement) comptent des personnes. « Résultats rendus » compte des résultats. Vivant / décès : état à la notification ou au prélèvement. Contacts : programme de suivi des contacts lié par n° EPID ou relation « Contact MVE ».</div></div></div>`;
+  $('#v-flux').innerHTML=h;
+  $('#v-flux').querySelector('tbody').onclick=e=>{const td=e.target.closest('td.num');if(!td)return;const r=ROWS[td.dataset.r];const ci=td.dataset.c;
+    const cs=ci==='T'?CUR:cols[+ci][1];openList(r,cs,ci==='T'?'Total':nm(cols[+ci][0]))};
+  $('#xcsv').onclick=()=>{const rows=[['Groupe','Indicateur',...cols.map(c=>nm(c[0])),'Total']];IND.forEach(g=>g.rows.forEach(r=>rows.push([g.grp,r.lb,...cols.map(c=>val(r,c[1])),val(r,CUR)])));dl('flux_'+S.sel.map(nm).join('_').slice(0,60)+'.csv',rows)};
+}
+function renderProb(P){
+  let h=`<div class="panel"><div class="ph"><h2>Problèmes détectés automatiquement</h2><span class="muted">Contrôles appliqués au ${fdt(ASOF)} (date du relevé DHIS2) sur ${fmt(CUR.length)} alertes filtrées.</span></div><div class="pb">`;
+  if(!P.length)h+=`<div class="ok">Aucun problème détecté pour cette sélection.</div>`;
+  else h+=`<div class="probs">${P.map((p,i)=>`<div class="prob ${p.sev}" data-i="${i}"><div class="n">${fmt(p.list.length)}</div><div><span class="sev ${p.sev}">${p.sev==='crit'?'Critique':p.sev==='warn'?'Attention':'Info'}</span><div class="t">${esc(p.t)}</div><div class="d">${esc(p.d)}</div><div class="w">${esc(p.w)}</div><div class="w">${topPlaces(p.list)}</div></div></div>`).join('')}</div>`;
+  h+=`</div></div>`;$('#v-prob').innerHTML=h;
+  $('#v-prob').querySelectorAll('.prob').forEach(e=>e.onclick=()=>{const p=P[+e.dataset.i];openCaseList(p.t,p.list,p.w)});
+}
+function topPlaces(list){const by={};list.forEach(c=>{const k=colKey(c);by[k]=(by[k]||0)+1});
+  const t=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3);return t.length?'Surtout : '+t.map(([k,n])=>`${esc(nm(k))} (${n})`).join(', '):''}
+/* ---------- rendus ---------- */
+const RS={q:'',st:'todo',page:0,z:'',a:''};
+function renderRend(){
+  const all0=[];CUR.forEach(c=>c.res.forEach(l=>all0.push([c,l])));
+  // filtre par zone de santé / aire
+  const zst={};all0.forEach(([c,l])=>{const o=zst[c.z]=zst[c.z]||{n:0,r:0,a:{}};o.n++;if(isRend(l[0]))o.r++;const a=o.a[c.a]=o.a[c.a]||{n:0,r:0};a.n++;if(isRend(l[0]))a.r++});
+  if(RS.z&&!zst[RS.z]){RS.z='';RS.a=''}if(RS.a&&!(RS.z&&zst[RS.z].a[RS.a]))RS.a='';
+  const zopt=Object.keys(zst).sort((x,y)=>nm(x).localeCompare(nm(y),'fr'));
+  const aopt=RS.z?Object.keys(zst[RS.z].a).sort((x,y)=>nm(x).localeCompare(nm(y),'fr')):[];
+  const all=all0.filter(([c,l])=>(!RS.z||c.z===RS.z)&&(!RS.a||c.a===RS.a));
+  const q=RS.q.toLowerCase();
+  let L=all.filter(([c,l])=>(RS.st==='all'||(RS.st==='todo'?!isRend(l[0]):isRend(l[0])))&&(!q||(c.nm+' '+c.ep+' '+l[3]+' '+c.id).toLowerCase().includes(q)));
+  L.sort((a,b)=>(b[1][1]||'').localeCompare(a[1][1]||'')||(a[0].nm||'').localeCompare(b[0].nm||''));
+  const done=all.filter(([c,l])=>isRend(l[0])).length;
+  const per=100,pages=Math.max(1,Math.ceil(L.length/per));if(RS.page>=pages)RS.page=pages-1;
+  const sl=L.slice(RS.page*per,RS.page*per+per);
+  let h=`<div class="panel"><div class="ph"><h2>Validation des résultats rendus</h2><span class="muted">${RS.z?esc(nm(RS.z))+(RS.a?' › '+esc(nm(RS.a)):'')+' : ':''}${fmt(done)} rendus sur ${fmt(all.length)} résultats analysés (${all.length?Math.round(100*done/all.length):0} %)</span><div class="sp"></div>
+  <button class="btn sm" id="rexp">Exporter les validations</button><label class="btn sm" style="display:inline-block">Importer<input type="file" id="rimp" accept=".json" hidden></label></div><div class="pb">
+  <div class="toolbar"><select id="rz" title="Zone de santé"><option value="">Toutes les zones de santé (${fmt(all0.length)})</option>${zopt.map(z=>`<option value="${esc(z)}"${RS.z===z?' selected':''}>${esc(nm(z))} — ${fmt(zst[z].n-zst[z].r)} non rendus / ${fmt(zst[z].n)}</option>`).join('')}</select>
+  <select id="ra" title="Aire de santé"${RS.z?'':' disabled'}><option value="">${RS.z?'Toutes les aires de santé':'Aire de santé (choisir une zone)'}</option>${aopt.map(a=>`<option value="${esc(a)}"${RS.a===a?' selected':''}>${esc(nm(a))} — ${fmt(zst[RS.z].a[a].n-zst[RS.z].a[a].r)} / ${fmt(zst[RS.z].a[a].n)}</option>`).join('')}</select>
+  <input type="search" id="rq" placeholder="Nom, EPID, identifiant labo…" value="${esc(RS.q)}">
+  <select id="rst"><option value="todo"${RS.st==='todo'?' selected':''}>Non rendus</option><option value="done"${RS.st==='done'?' selected':''}>Rendus</option><option value="all"${RS.st==='all'?' selected':''}>Tous</option></select>
+  <button class="btn sm primary" id="rall">Cocher la page (${sl.filter(([c,l])=>!isRend(l[0])).length})</button><span class="muted">Cocher = le résultat a été rendu. La ligne « Résultats rendus » du tableau de flux se met à jour.</span></div>
+  <div class="lwrap"><table class="lt"><thead><tr><th style="width:60px">Rendu</th><th>Date analyse</th><th>Patient</th><th>EPID</th><th>Zone de santé</th><th>Aire / village</th><th>État</th><th>Laboratoire</th><th>ID labo</th><th>N°</th><th>Résultat</th><th>Validé par / le</th></tr></thead><tbody>`;
+  sl.forEach(([c,l])=>{const r=REND[l[0]];h+=`<tr class="click" data-k="${esc(c.k)}"><td><input type="checkbox" class="chk" data-ev="${esc(l[0])}"${r?' checked':''}></td><td>${fd(l[1])}</td><td>${esc(c.nm)}</td><td>${esc(c.ep)}</td><td>${esc(nm(c.z))}</td><td>${esc(nm(c.a))}<br><span class="muted">${esc(c.vil||'')}</span></td><td>${natTag(l[7]||c.na)}</td><td>${esc(labName(l))}</td><td>${esc(l[3]||'—')}</td><td>${esc(l[4])}</td><td>${resTag(l[5])}</td><td class="muted">${r?esc(r.by||'')+'<br>'+fdt(r.at):''}</td></tr>`});
+  if(!sl.length)h+=`<tr><td colspan="12" class="muted" style="padding:14px">Aucun résultat pour ce filtre.</td></tr>`;
+  h+=`</tbody></table></div><div class="pager">${fmt(L.length)} résultats · page ${RS.page+1}/${pages} <button class="btn sm" id="rp"${RS.page?'':' disabled'}>‹</button><button class="btn sm" id="rn"${RS.page<pages-1?'':' disabled'}>›</button></div>
+  <div class="note">Les validations sont enregistrées dans ce navigateur. Utilisez « Exporter / Importer les validations » pour les partager avec l’équipe.</div></div></div>`;
+  $('#v-rend').innerHTML=h;
+  const R=$('#v-rend');
+  R.querySelector('#rq').oninput=e=>{RS.q=e.target.value;RS.page=0;renderRend();const i=$('#rq');i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+  R.querySelector('#rz').onchange=e=>{RS.z=e.target.value;RS.a='';RS.page=0;renderRend()};
+  R.querySelector('#ra').onchange=e=>{RS.a=e.target.value;RS.page=0;renderRend()};
+  R.querySelector('#rst').onchange=e=>{RS.st=e.target.value;RS.page=0;renderRend()};
+  R.querySelector('#rp').onclick=()=>{RS.page--;renderRend()};R.querySelector('#rn').onclick=()=>{RS.page++;renderRend()};
+  R.querySelector('#rall').onclick=()=>{sl.forEach(([c,l])=>{if(!isRend(l[0]))REND[l[0]]={at:nowStr(),by:whoI.value||''}});saveRend();render()};
+  R.querySelector('tbody').onclick=e=>{const cb=e.target.closest('input.chk');if(cb){const ev=cb.dataset.ev;if(cb.checked)REND[ev]={at:nowStr(),by:whoI.value||''};else delete REND[ev];saveRend();renderKpis();setTimeout(renderRend,150);return}
+    const tr=e.target.closest('tr.click');if(tr)openCase(tr.dataset.k)};
+  R.querySelector('#rexp').onclick=()=>{const b=new Blob([JSON.stringify(REND,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='validations_resultats_rendus.json';a.click()};
+  R.querySelector('#rimp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);let n=0;Object.entries(o).forEach(([k,v])=>{if(!REND[k]){REND[k]=v;n++}});saveRend();render();alert(n+' validation(s) importée(s).')}catch(x){alert('Fichier invalide.')}})};
+}
+const nowStr=()=>{const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+const natTag=n=>n==='D'?'<span class="tag dcd">Décès</span>':n==='V'?'<span class="tag viv">Vivant</span>':'<span class="tag warn">Non renseigné</span>';
+const resTag=r=>r==='POS'?'<span class="tag pos">Positif</span>':r==='NEG'?'<span class="tag neg">Négatif</span>':r==='INV'?'<span class="tag warn">Invalide</span>':'<span class="tag">—</span>';
+/* ---------- case list ---------- */
+const CS={q:'',page:0};
+function caseRows(list){return list.map(c=>`<tr class="click" data-k="${esc(c.k)}"><td>${fdt(c.dt)}</td><td>${esc(c.nm)}<br><span class="muted">${esc(c.ep||c.id)}</span></td><td>${esc(nm(c.z))}</td><td>${esc(nm(c.a))}<br><span class="muted">${esc(c.vil||'')}</span></td><td>${c.g?'Visite à domicile':'Autres'}<br><span class="muted">${esc(SRC[c.src]||c.src||'')}</span></td><td>${natTag(c.na)}</td><td>${esc(CON[c.co]||'Sans conclusion')}</td><td>${c.prl?c.pr.length+' prél.':'—'}</td><td>${c.res.map(l=>resTag(l[5])).join(' ')||'—'}</td><td>${c.posi?(c.pec?'<span class="tag viv">CTE</span>':'<span class="tag warn">Non PEC</span>'):''}</td></tr>`).join('')}
+const LH='<thead><tr><th>Notification</th><th>Patient / EPID</th><th>ZS</th><th>Aire / village</th><th>Source</th><th>État</th><th>Conclusion</th><th>Prélèvement</th><th>Résultats</th><th>CTE</th></tr></thead>';
+function renderCases(){
+  const q=CS.q.toLowerCase();let L=CUR.filter(c=>!q||(c.nm+' '+c.ep+' '+c.id+' '+(c.vil||'')+' '+c.lb.map(l=>l[3]).join(' ')).toLowerCase().includes(q));
+  L=L.slice().sort((a,b)=>b.dt.localeCompare(a.dt));
+  const per=100,pages=Math.max(1,Math.ceil(L.length/per));if(CS.page>=pages)CS.page=pages-1;const sl=L.slice(CS.page*per,CS.page*per+per);
+  $('#v-cases').innerHTML=`<div class="panel"><div class="ph"><h2>Liste des alertes</h2><span class="muted">${fmt(L.length)} alertes</span><div class="sp"></div><button class="btn sm" id="cx">Exporter (CSV)</button></div><div class="pb">
+  <div class="toolbar"><input type="search" id="cq" placeholder="Nom, EPID, identifiant alerte, village, ID labo…" value="${esc(CS.q)}"></div>
+  <div class="lwrap"><table class="lt">${LH}<tbody>${caseRows(sl)}</tbody></table></div>
+  <div class="pager">page ${CS.page+1}/${pages} <button class="btn sm" id="cp"${CS.page?'':' disabled'}>‹</button><button class="btn sm" id="cn"${CS.page<pages-1?'':' disabled'}>›</button></div></div></div>`;
+  const V=$('#v-cases');V.querySelector('#cq').oninput=e=>{CS.q=e.target.value;CS.page=0;renderCases();const i=$('#cq');i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+  V.querySelector('#cp').onclick=()=>{CS.page--;renderCases()};V.querySelector('#cn').onclick=()=>{CS.page++;renderCases()};
+  V.querySelector('tbody').onclick=e=>{const tr=e.target.closest('tr.click');if(tr)openCase(tr.dataset.k)};
+  V.querySelector('#cx').onclick=()=>dl('alertes.csv',[['Date notification','Identifiant alerte','EPID','Nom','Sexe','Âge','ZS','Aire','Village','Groupe','Source','État','Conclusion','Investigation','Prélèvements','Résultats','Confirmé','Contacts','CTE'],...L.map(c=>[fdt(c.dt),c.id,c.ep,c.nm,c.sx,c.ag,nm(c.z),nm(c.a),c.vil,c.g?'Visite à domicile':'Autres',SRC[c.src]||c.src,NAT[c.na]||'',CON[c.co]||'Sans conclusion',c.iv?'Oui':'Non',c.pr.length,c.res.map(l=>l[5]).join(' '),c.posi?'Oui':'Non',c.nc,c.pec?c.pec[0]:''])]);
+}
+/* ---------- modals ---------- */
+const ov=$('#ov'),md=$('#md');
+function openModal(h){md.innerHTML=h;ov.classList.add('on');md.querySelector('.x').onclick=closeModal}
+function closeModal(){ov.classList.remove('on')}
+ov.onclick=e=>{if(e.target===ov)closeModal()};
+/* ---------- affichage : masquer / afficher ---------- */
+const VPARTS=[['hb','Bandeau du haut (titre)','haut'],['side','Panneau des filtres','gauche'],['crumb','Fil d’Ariane / sélection','haut'],['kpis','Indicateurs clés (cartes)','haut'],['tabs','Onglets','haut'],['ph','Titre et boutons du tableau','haut'],['ins','Messages d’alerte','milieu'],['note','Note sous le tableau','bas'],['foot','Source des données','bas']];
+let VH={};try{VH=JSON.parse(localStorage.getItem('mve_view')||'{}')}catch(e){VH={}}
+function applyView(){VPARTS.forEach(([k])=>document.body.classList.toggle('h-'+k,!!VH[k]));
+  document.body.classList.toggle('tonly',!!VH.tonly);
+  $('#vchk').innerHTML=VPARTS.map(([k,l,w])=>`<label><input type="checkbox" data-k="${k}" ${VH[k]?'':'checked'}>${l}<small>${w}</small></label>`).join('');
+  let off=230;if(VH.hb)off-=48;if(VH.crumb)off-=30;if(VH.kpis)off-=125;if(VH.tabs)off-=55;if(VH.ph)off-=45;document.documentElement.style.setProperty('--twoff',Math.max(off,70)+'px');
+  try{localStorage.setItem('mve_view',JSON.stringify(VH))}catch(e){}}
+$('#vbtn').onclick=e=>{e.stopPropagation();$('#vmenu').classList.toggle('on')};
+document.addEventListener('click',e=>{if(!e.target.closest('#vmenu')&&!e.target.closest('#vbtn'))$('#vmenu').classList.remove('on')});
+$('#vchk').addEventListener('change',e=>{const k=e.target.dataset.k;VH[k]=!e.target.checked;VH.tonly=false;applyView()});
+$('#v-tonly').onclick=()=>{VH={tonly:true};VPARTS.forEach(([k])=>{if(k!=='ph')VH[k]=true});
+  if(S.tab!=='flux')document.querySelector('#tabs button[data-t="flux"]').click();applyView();$('#vmenu').classList.remove('on')};
+$('#v-all').onclick=()=>{VH={};applyView();$('#vmenu').classList.remove('on')};
+$('#sidecl').onclick=()=>{VH.side=true;applyView()};
+$('#sidetg').onclick=()=>{VH.side=false;VH.tonly=false;applyView()};
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;if(e.key==='t'||e.key==='T'){VH.tonly?$('#v-all').click():$('#v-tonly').click()}});
+applyView();document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+let LISTCTX=null;
+function openList(r,cs,where){openCaseList(`${r.lb} — ${where}`,casesOf(r,cs),r.t==='e'?'Une alerte peut compter plusieurs résultats.':'')}
+function openCaseList(title,list,sub){
+  LISTCTX={title,list,sub,page:0};drawList()}
+function drawList(){const {title,list,sub,page}=LISTCTX;const per=50,pages=Math.max(1,Math.ceil(list.length/per));const sl=list.slice().sort((a,b)=>b.dt.localeCompare(a.dt)).slice(page*per,page*per+per);
+  openModal(`<div class="mh"><div><h2>${esc(title)}</h2><div class="muted">${fmt(list.length)} alerte(s)${sub?' · '+esc(sub):''} · cliquez sur une ligne pour le détail</div></div><button class="btn sm" id="lx" style="margin-left:auto">Exporter (CSV)</button><button class="x" title="Fermer">×</button></div>
+  <div class="mb"><div class="lwrap" style="max-height:none"><table class="lt">${LH}<tbody>${caseRows(sl)}</tbody></table></div>
+  <div class="pager">page ${page+1}/${pages} <button class="btn sm" id="lp"${page?'':' disabled'}>‹</button><button class="btn sm" id="ln"${page<pages-1?'':' disabled'}>›</button></div></div>`);
+  md.querySelector('tbody').onclick=e=>{const tr=e.target.closest('tr.click');if(tr)openCase(tr.dataset.k,true)};
+  md.querySelector('#lp').onclick=()=>{LISTCTX.page--;drawList()};md.querySelector('#ln').onclick=()=>{LISTCTX.page++;drawList()};
+  md.querySelector('#lx').onclick=()=>dl('liste.csv',[['Date notification','Identifiant alerte','EPID','Nom','ZS','Aire','Village','État','Conclusion','Résultats'],...list.map(c=>[fdt(c.dt),c.id,c.ep,c.nm,nm(c.z),nm(c.a),c.vil,NAT[c.na]||'',CON[c.co]||'Sans conclusion',c.res.map(l=>l[5]).join(' ')])]);
+}
+const BYK={};CASES.forEach(c=>BYK[c.k]=c);
+function openCase(k,fromList){const c=BYK[k];if(!c)return;
+  const st=(cls,ic,h,sm,b)=>`<div class="st ${cls}"><div class="dot">${ic}</div><div class="h">${h}${sm?`<small>${sm}</small>`:''}</div>${b?`<div class="b">${b}</div>`:''}</div>`;
+  const pb=problemsOfCase(c);
+  let tl='';
+  tl+=st('done','1','Notification',fdt(c.dt),`Source : ${esc(SRC[c.src]||c.src||'non renseignée')} · ${c.g?'Visite à domicile (fiche VAD liée)':'Autres sources'} · État : ${natTag(c.na)}`);
+  const vcls=c.ver?'done':c.co==='Enc'?'wait':'bad';
+  tl+=st(vcls,'2','Vérification',CON[c.co]||'Sans conclusion',c.ver?(c.val?'Alerte <b>validée</b>.':'Alerte <b>invalidée</b> : fin du circuit.'):c.co==='Enc'?'Vérification en cours.':`Aucune conclusion après ${Math.round(hoursSince(c.dt))} h.`);
+  if(c.co==='INV'){tl+=st('na','·','Circuit arrêté (alerte invalidée)','','')}
+  else{
+  tl+=st(c.iv?'done':(c.val?'bad':'na'),'3','Investigation FHV',c.iv?fd(c.iv):'',c.iv?'Fiche d’investigation saisie.':(c.val?'Aucune fiche d’investigation.':'En attente de validation.'));
+  tl+=st(c.prl?'done':(c.val?'bad':'na'),'4','Prélèvement',c.pr.length?c.pr.length+' prélèvement(s)':'',c.pr.length?c.pr.map(p=>`${fd(p[0])} · ${esc(p[1]||'')} · ${esc(TYP[p[2]]||p[2]||'')} · ID labo ${esc(p[3]||'—')} · ${NAT[p[4]]||''}`).join('<br>'):(c.val?'Aucun prélèvement saisi.':''));
+  tl+=st(c.ana?'done':(c.prl?'wait':'na'),'5','Analyse au laboratoire',c.res.length?c.res.length+' résultat(s)':'',c.lb.length?c.lb.map(l=>`${fd(l[1])} · ${esc(labName(l))} · ${esc(MACH[l[6]]||l[6]||'')} · ${esc(l[4]||'')} · ID ${esc(l[3]||'—')} · ${resTag(l[5])}${isRepeat(l)?' <span class="muted">(reprélèvement)</span>':''}`).join('<br>'):(c.prl?'Résultat attendu.':''));
+  tl+=st(c.posi?'bad':(c.ana?'done':'na'),'6','Issue',c.posi?'Cas confirmé':(c.ana?'Non cas':''),c.posi?'Au moins un résultat positif.':(c.ana?'Résultat(s) négatif(s).':''));
+  const rr=c.res.map(l=>{const r=REND[l[0]];return `<label style="display:block;margin:2px 0"><input type="checkbox" class="chk mrend" data-ev="${esc(l[0])}"${r?' checked':''}> ${fd(l[1])} · ${esc(l[3]||'—')} · ${resTag(l[5])} ${r?`<span class="muted">rendu le ${fdt(r.at)}${r.by?' par '+esc(r.by):''}</span>`:'<span class="muted">non rendu</span>'}</label>`}).join('');
+  tl+=st(c.res.length?(c.res.every(l=>isRend(l[0]))?'done':'wait'):'na','7','Résultat rendu','',rr||'');
+  if(c.posi){tl+=st(c.nc?'done':'bad','8','Contacts listés',c.nc+' contact(s)',c.nc?'Contacts enregistrés dans le programme de suivi.':'Aucun contact listé.');
+    tl+=st(c.pec?'done':(c.na==='D'?'na':'bad'),'9','Prise en charge (CTE)',c.pec?esc(c.pec[0]):'',c.pec?`Admission le ${fd(c.pec[1])} · Statut : ${esc(c.pec[2]||'')}${c.pec[3]?' · sortie le '+fd(c.pec[3]):''}`:(c.na==='D'?'Décès communautaire : pas de prise en charge attendue.':'Confirmé vivant sans enregistrement dans la PEC.'))}
+  else if(c.pec){tl+=st('done','9','Prise en charge (CTE)',esc(c.pec[0]),`Admission le ${fd(c.pec[1])} · Statut : ${esc(c.pec[2]||'')}`)}
+  if(c.fin)tl+=st('done','✓','Statut final',fd(c.fin[0]),esc(c.fin[1]||''));
+  }
+  openModal(`<div class="mh"><div><h2>${esc(c.nm||'(nom non renseigné)')}</h2><div class="muted">Alerte ${esc(c.id)} · EPID ${esc(c.ep||'—')}</div></div>${fromList?'<button class="btn sm" id="back" style="margin-left:auto">‹ Retour à la liste</button>':''}<button class="x" title="Fermer"${fromList?'':' style="margin-left:auto"'}>×</button></div>
+  <div class="mb"><div class="grid4"><div><b>Sexe / âge</b>${esc(c.sx||'—')} · ${c.ag!==''&&c.ag!=null?esc(c.ag)+' ans':'—'}</div><div><b>Zone de santé</b>${esc(nm(c.z))}</div><div><b>Aire de santé</b>${esc(nm(c.a))}</div><div><b>Village</b>${esc(c.vil||'—')}</div>
+  <div><b>Notification</b>${fdt(c.dt)}</div><div><b>Source</b>${esc(SRC[c.src]||c.src||'—')}</div><div><b>Conclusion</b>${esc(CON[c.co]||'Sans conclusion')}</div><div><b>État</b>${natTag(c.na)}</div></div>
+  ${pb.length?`<div class="mprob"><b>Problèmes détectés pour ce cas</b><ul style="margin:6px 0 0 18px;padding:0">${pb.map(p=>`<li><span class="sev ${p.sev}">${p.sev==='crit'?'Critique':p.sev==='warn'?'Attention':'Info'}</span> ${esc(p.t)} — <span class="muted">${esc(p.w)}</span></li>`).join('')}</ul></div>`:''}
+  <div class="tl">${tl}</div></div>`);
+  if(fromList)md.querySelector('#back').onclick=drawList;
+  md.querySelectorAll('input.mrend').forEach(cb=>cb.onchange=()=>{const ev=cb.dataset.ev;if(cb.checked)REND[ev]={at:nowStr(),by:whoI.value||''};else delete REND[ev];saveRend();render();openCase(k,fromList)});
+}
+/* ---------- csv ---------- */
+function dl(name,rows){const csv='\ufeff'+rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name.replace(/[^\w.-]+/g,'_');a.click()}
+/* ---------- init ---------- */
+$('#hbsub').textContent=`Source : DHIS2 · relevé du ${fdt(ASOF)} · alertes notifiées du ${fd(DATA.d0)} au ${fd(DATA.d1)}`;
+$('#foot').innerHTML=`Données DHIS2 (programme Notification MVE, visites à domicile, laboratoire, prise en charge, suivi des contacts) extraites le ${fdt(ASOF)}. ${fmt(CASES.length)} alertes. Ce fichier contient des données nominatives : à partager uniquement avec les personnes autorisées.`;
+renderTree();render();
+</script>
+</body>
+</html>
