@@ -922,7 +922,7 @@ function applyData(D){
   if(DF){window.PRL=PR.label;const ouN=((RB_FILT&&RB_FILT.ou)||[]).map(o=>o.name||o.displayName||o.id).join(', ');
     $('#dfinfo').innerHTML=`<b>${esc(PR.label)}</b><br>Unité d'organisation : <b>${esc(ouN||'ZS Bunia (par défaut)')}</b><br><span class="muted">Pour changer la période ou l'unité d'organisation, utilisez les filtres du tableau de bord DHIS2 (« Ajouter un filtre » › Période / Unité d'organisation).</span>`}
   d0.min=d1.min=D.d0;d0.max=d1.max=D.d1;d0.value=S.d0;d1.value=S.d1;
-  const LOC=LIVE&&/\/\/(localhost|127\.0\.0\.1)[:/]/.test(LIVE.base);const src=LIVE?(LOC?'DHIS2 · en direct (version locale)':`DHIS2 ${LIVE.base.replace(/^https?:\/\//,'')} · en direct`):'DHIS2 · instantané';
+  const LOC=LIVE&&/\/\/(localhost|127\.0\.0\.1)[:/]/.test(LIVE.base);const src=LIVE?(LOC?'DHIS2 ezd.snisrdc.com · en direct (version locale)':`DHIS2 ${LIVE.base.replace(/^https?:\/\//,'')} · en direct`):'DHIS2 ezd.snisrdc.com · instantané';
   $('#hbsub').textContent=`Source : ${src} · données au ${fdt(ASOF)} · alertes notifiées du ${fd(D.d0)} au ${fd(D.d1)}`;
   $('#foot').innerHTML=`Données DHIS2 (programme Notification MVE, visites à domicile, laboratoire, prise en charge, suivi des contacts) ${LIVE?'lues en direct':'extraites'} le ${fdt(ASOF)}. ${fmt(CASES.length)} alertes. `+(LIVE?(DS.ok?(LOC?'Les validations « résultats rendus » sont enregistrées sur ce poste (fichier validations_rendus.json). ':'Les validations « résultats rendus » sont partagées entre utilisateurs (dataStore DHIS2). '):'Les validations « résultats rendus » sont gardées dans ce navigateur. '):'')+'Données nominatives : à partager uniquement avec les personnes autorisées.';
   renderTree();render()}
@@ -1038,7 +1038,7 @@ $('#ldgo').onclick=async()=>{const v=$('#ld0').value;if(!v||!LIVE||BUSY)return;c
 /* ---------- export PowerPoint : modèle « Flux d'Info … Africa CDC » (titre + 2 diapositives par unité) ---------- */
 const XG='00843D',XH='009B46',XT='E8F6ED',XI='F6F7F6',XC='FFF8DC',XY='F6C500',XR='E7334C',XRD='A92343',XZ='A5ACA9',XN='3C4042',XB='D9DDDA',XS='787878';
 const NARROW='Arial Narrow';
-const srvTxt=()=>{const h=(typeof LIVE!=='undefined'&&LIVE&&LIVE.base)?LIVE.base.replace(/^https?:\/\//,'').replace(/[:\/].*$/,''):'';return h?'DHIS2 ('+h+')':'DHIS2'};
+const srvTxt=()=>{const h=(typeof LIVE!=='undefined'&&LIVE&&LIVE.base)?LIVE.base.replace(/^https?:\/\//,'').replace(/[:\/].*$/,''):'';return 'DHIS2 ('+(h||'ezd.snisrdc.com')+')'};
 const FLUXROWS=[
   {lb:'Alertes notifiées',f:c=>1,top:1},
   {g:'ISSUES',gf:XI,lb:'Validées',f:c=>c.co==='VAL'},{lb:'Invalidées',f:c=>c.co==='INV'},{lb:'En cours de vérification',f:c=>c.co==='Enc'},

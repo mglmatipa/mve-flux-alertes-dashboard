@@ -653,7 +653,7 @@ function openCase(k,fromList){const c=BYK[k];if(!c)return;
 function dl(name,rows){const csv='\ufeff'+rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name.replace(/[^\w.-]+/g,'_');a.click()}
 /* ---------- init ---------- */
-$('#hbsub').textContent=`Source : DHIS2 · relevé du ${fdt(ASOF)} · alertes notifiées du ${fd(DATA.d0)} au ${fd(DATA.d1)}`;
+$('#hbsub').textContent=`Source : DHIS2 ezd.snisrdc.com · relevé du ${fdt(ASOF)} · alertes notifiées du ${fd(DATA.d0)} au ${fd(DATA.d1)}`;
 $('#foot').innerHTML=`Données DHIS2 (programme Notification MVE, visites à domicile, laboratoire, prise en charge, suivi des contacts) extraites le ${fdt(ASOF)}. ${fmt(CASES.length)} alertes. Ce fichier contient des données nominatives : à partager uniquement avec les personnes autorisées.`;
 renderTree();render();
 </script>

@@ -1,7 +1,7 @@
 /* ---------- export PowerPoint : modèle « Flux d'Info … Africa CDC » (titre + 2 diapositives par unité) ---------- */
 const XG='00843D',XH='009B46',XT='E8F6ED',XI='F6F7F6',XC='FFF8DC',XY='F6C500',XR='E7334C',XRD='A92343',XZ='A5ACA9',XN='3C4042',XB='D9DDDA',XS='787878';
 const NARROW='Arial Narrow';
-const srvTxt=()=>{const h=(typeof LIVE!=='undefined'&&LIVE&&LIVE.base)?LIVE.base.replace(/^https?:\/\//,'').replace(/[:\/].*$/,''):'';return h?'DHIS2 ('+h+')':'DHIS2'};
+const srvTxt=()=>{const h=(typeof LIVE!=='undefined'&&LIVE&&LIVE.base)?LIVE.base.replace(/^https?:\/\//,'').replace(/[:\/].*$/,''):'';return 'DHIS2 ('+(h||'ezd.snisrdc.com')+')'};
 const FLUXROWS=[
   {lb:'Alertes notifiées',f:c=>1,top:1},
   {g:'ISSUES',gf:XI,lb:'Validées',f:c=>c.co==='VAL'},{lb:'Invalidées',f:c=>c.co==='INV'},{lb:'En cours de vérification',f:c=>c.co==='Enc'},
