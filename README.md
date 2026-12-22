@@ -8,6 +8,7 @@ Tableau de bord DHIS2 pour la surveillance de la Maladie à Virus Ebola (BVD/MVE
 - **Navigation** : clic sur un nom de colonne = niveau inférieur ; fil d'Ariane = niveau supérieur.
 - **Filtres internes** : source (Toutes / Autres sources / Visite à domicile) et état (Tous / Vivants / Décès).
 - **Problèmes détectés** : alertes non vérifiées, validées non prélevées, résultats en retard, **résultats non rendus** (lus dans le système de validation du rendu, dataStore `mve-rendus/validations`), confirmés sans contacts ou non enregistrés en PEC, etc.
+- **Export Excel** : bouton « Exporter Excel » (feuilles « Flux » et « Problèmes » mises en forme) et export Excel des listes d'alertes (au clic sur un chiffre).
 - **Export PowerPoint** (modèle « Flux d'Info ») : diapositives par unité et par source, plus une diapositive des problèmes détectés.
 
 ## Utilisation
@@ -17,7 +18,7 @@ Le fichier prêt à l'emploi est **`dist/index.html`**. Dans DHIS2 : application
 ```bash
 python3 build.py
 ```
-Le script applique, dans l'ordre, `scripts/patch_ppt.py`, `scripts/patch_live.py` et `scripts/patch_dhisf.py` à `src/base.html`, en y injectant `src/live.js` (chargement DHIS2 en direct), `src/ppt2.js` (export PowerPoint) et `vendor/pptxgen.bundle.js` (PptxGenJS 3.12, licence MIT, voir `vendor/LICENSE-pptxgenjs`).
+Le script applique, dans l'ordre, `scripts/patch_ppt.py`, `scripts/patch_live.py` et `scripts/patch_dhisf.py` à `src/base.html`, en y injectant `src/live.js` (chargement DHIS2 en direct), `src/ppt2.js` (export PowerPoint), `src/xlsx.js` (export Excel) et `vendor/pptxgen.bundle.js` (PptxGenJS 3.12, licence MIT, voir `vendor/LICENSE-pptxgenjs`).
 
 ## Données et confidentialité
 Aucune donnée de patient ni aucun identifiant n'est inclus. Le tableau de bord lit les données avec la session DHIS2 de l'utilisateur et n'affiche que ce que ses droits permettent. Les listes nominatives et les exports ne doivent être partagés qu'avec les personnes autorisées.

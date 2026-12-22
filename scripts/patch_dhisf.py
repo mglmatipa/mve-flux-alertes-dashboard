@@ -125,3 +125,11 @@ s=s[:m.start()]+"""  {const nr=cs.filter(c=>c.res.length&&!rendC(c)),src='Source
 """+s[m.end():]
 open(p,'w',encoding='utf-8').write(s)
 print('ok nonrendus')
+# ---- export Excel mis en forme à la place de tous les exports CSV ----
+s=open(p,encoding='utf-8').read()
+n=s.count('Exporter (CSV)');s=s.replace('Exporter (CSV)','Exporter Excel');print('libellés CSV',n)
+R('>Télécharger CSV</button>','>Télécharger Excel</button>')
+R(".hb .pptb{",".tabs .tabtools .xlsb{border-color:#1D6F42!important;color:#1D6F42;font-weight:600;margin-right:6px}\n.hb .pptb{")
+i=s.rfind("</script>");s=s[:i]+"\n"+open('src/xlsx.js',encoding='utf-8').read()+"\n"+s[i:]
+open(p,'w',encoding='utf-8').write(s)
+print('ok excel')
