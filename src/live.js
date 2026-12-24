@@ -3,7 +3,7 @@ const KEYS=['k','id','nm','ep','sx','ag','vil','a','z','pv','dt','src','g','na',
 const TE_FIELDS='trackedEntity,attributes[attribute,value],enrollments[enrollment,program,orgUnit,deleted,events[event,programStage,orgUnit,occurredAt,status,deleted,dataValues[dataElement,value]]]';
 const STF={GR:'Guéri',NC:'Non cas',DCD:'Décédé',EVD:'Évadé',TRF:'Transféré',Abandon:'Abandon',RMCAR:'Retour à la maison','Référé':'Référé'};
 const isoLocal=s=>(s||'').slice(0,16).replace('T',' ');
-let LIVE=null; // {base,d0,ou,labs,src,vad:Set,cases:{},teK:{},nc:{},last,asof}
+let LIVE=null,ME_S=null; // {base,d0,ou,labs,src,vad:Set,cases:{},teK:{},nc:{},last,asof}
 let BUSY=false,TIMER=null,USERSEL=null,SELINIT=false;
 
 function prog(p){$('#prog').style.width=p==null?'0':Math.max(2,Math.min(100,p))+'%'}
@@ -30,9 +30,10 @@ async function api(path,params,tries=3){
   const q=params?'?'+new URLSearchParams(params).toString():'';
   for(let i=0;i<tries;i++){
     try{const r=await fetch(LIVE.base+'/api/'+path+q,{credentials:'include',headers:{Accept:'application/json'}});
-      if(r.status===401||r.status===403)throw new Error('Session DHIS2 expirée ou accès refusé ('+r.status+'). Reconnectez-vous à DHIS2.');
+      if(r.status===401)throw new Error('Session DHIS2 expirée (401). Reconnectez-vous à DHIS2.');
+      if(r.status===403){const e=new Error('Accès refusé par DHIS2 (403) sur '+path+'.');e.forbidden=1;throw e}
       if(!r.ok)throw new Error('HTTP '+r.status);const ct=r.headers.get('content-type')||'';if(!ct.includes('json'))throw new Error('Réponse non JSON (session expirée ?)');return await r.json()}
-    catch(e){if(i===tries-1||/Session/.test(e.message))throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}}
+    catch(e){if(i===tries-1||e.forbidden||/Session/.test(e.message))throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}}
 async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length){const k=i++;await fn(items[k],k)}};await Promise.all(Array.from({length:Math.min(n,items.length)},run))}
 const chunk=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o};
 
@@ -76,6 +77,14 @@ function dropTE(te){(LIVE.teK[te]||[]).forEach(k=>delete LIVE.cases[k]);delete L
 /* --- requêtes --- */
 const baseTE=sc=>({program:'wDFB7FFlYQM',orgUnit:sc,orgUnitMode:'DESCENDANTS'});
 const SCOPE=()=>LIVE.scope||[ITURI];
+/* périmètre DHIS2 de l'utilisateur : on n'interroge que les unités qu'il a le droit de rechercher */
+const NOACC="Votre compte DHIS2 n'a pas accès aux données de cette unité d'organisation. Choisissez une unité de votre zone dans le filtre « Unité d'organisation » du tableau de bord.";
+const pathOf=sc=>sc===ROOT?'/'+ROOT:'/'+ROOT+'/'+sc;
+function effUnits(sc){const P=LIVE.sPaths||ME_S;if(!P||!P.length)return [sc];const sp=pathOf(sc);
+  if(P.some(p=>sp===p||sp.startsWith(p+'/')))return [sc];
+  return P.filter(p=>p.startsWith(sp+'/')).map(p=>p.split('/').pop())}
+const QU=()=>[...new Set(SCOPE().flatMap(effUnits))];
+async function soft(f,what){try{await f()}catch(e){if(!e.forbidden)throw e;(LIVE.noacc=LIVE.noacc||new Set()).add(what);console.warn('Accès refusé ('+what+') : données ignorées',e.message)}}
 async function serverNow(){const i=await api('system/info');return i.serverDate}
 async function fetchMeta(){
   LIVE.ou={};for(const sc of SCOPE()){const ou=await api('organisationUnits.json',{filter:sc===ROOT?'level:le:4':'path:like:'+sc,fields:'id,name,level,path',paging:'false'});
@@ -83,7 +92,7 @@ async function fetchMeta(){
   try{const l=await api('dataElements/q0Ikw4jEbmP',{fields:'optionSet[options[code,name]]'});LIVE.labs={};l.optionSet.options.forEach(o=>LIVE.labs[o.code]=o.name)}catch(e){LIVE.labs=LIVE.labs||{}}
   try{const s=await api('trackedEntityAttributes/B13G7Ir7bJU',{fields:'optionSet[options[code,name]]'});LIVE.src={};s.optionSet.options.forEach(o=>LIVE.src[o.code]=o.name)}catch(e){LIVE.src=LIVE.src||{}}}
 async function fetchVAD(since){
-  for(const sc of SCOPE()){
+  for(const sc of QU()){
   const prm={program:'bPjiA2vJKeW',programStage:'luCNgRz0vFa',orgUnit:sc,orgUnitMode:'DESCENDANTS',pageSize:2000,fields:'event,deleted,dataValues[dataElement,value]',order:'event:asc'};
   if(since)prm.updatedAfter=since;else{const d=new Date(LIVE.d0+'T00:00');d.setDate(d.getDate()-7);prm.occurredAfter=d.toISOString().slice(0,10)}
   for(let p=1;;p++){const r=await api('tracker/events',Object.assign({page:p},prm));const ev=r.events||r.instances||[];
@@ -93,38 +102,38 @@ async function fetchContacts(){
   const pos=Object.values(LIVE.cases).filter(c=>c.lb.some(l=>l[5]==='POS'));const bykey={};const keys=new Set();
   pos.forEach(c=>[c.ep,c.id].forEach(k=>{if(k&&!/[;,]/.test(k)){keys.add(k.trim());const lk=k.trim().toLowerCase();if(!bykey[lk])bykey[lk]=c.te}}));
   const link={};const add=(a,b)=>{(link[a]=link[a]||new Set()).add(b)};
-  await pool(chunk([...keys],60),3,async ks=>{const r=await api('tracker/trackedEntities',{program:'wyLS271t8Id',orgUnit:ROOT,orgUnitMode:'DESCENDANTS',filter:'tBvV2SfZxOf:in:'+ks.join(';'),pageSize:10000,fields:'trackedEntity,attributes[attribute,value],enrollments[program,deleted]'});
+  await pool(chunk([...keys],60),3,async ks=>{const r=await api('tracker/trackedEntities',{program:'wyLS271t8Id',orgUnitMode:'ACCESSIBLE',filter:'tBvV2SfZxOf:in:'+ks.join(';'),pageSize:10000,fields:'trackedEntity,attributes[attribute,value],enrollments[program,deleted]'});
     (r.trackedEntities||r.instances||[]).forEach(t=>{if(!(t.enrollments||[]).some(e=>e.program==='wyLS271t8Id'&&!e.deleted))return;const at={};(t.attributes||[]).forEach(a=>at[a.attribute]=a.value);
       const k=String(at.tBvV2SfZxOf||'').trim().toLowerCase();if(bykey[k])add(bykey[k],t.trackedEntity)})});
   const tes=[...new Set(pos.map(c=>c.te))];
-  await pool(chunk(tes,80),3,async ids=>{const r=await api('tracker/trackedEntities',{trackedEntities:ids.join(','),program:'wDFB7FFlYQM',orgUnit:ROOT,orgUnitMode:'DESCENDANTS',pageSize:200,fields:'trackedEntity,relationships[relationshipType,from[trackedEntity[trackedEntity]],to[trackedEntity[trackedEntity]]]'});
+  await pool(chunk(tes,80),3,async ids=>{const r=await api('tracker/trackedEntities',{trackedEntities:ids.join(','),program:'wDFB7FFlYQM',orgUnitMode:'ACCESSIBLE',pageSize:200,fields:'trackedEntity,relationships[relationshipType,from[trackedEntity[trackedEntity]],to[trackedEntity[trackedEntity]]]'});
     (r.trackedEntities||r.instances||[]).forEach(t=>(t.relationships||[]).forEach(x=>{if(x.relationshipType!=='G5QMbTukupp')return;const a=x.from&&x.from.trackedEntity&&x.from.trackedEntity.trackedEntity,b=x.to&&x.to.trackedEntity&&x.to.trackedEntity.trackedEntity;add(t.trackedEntity,a===t.trackedEntity?b:a)}))});
   LIVE.nc={};Object.entries(link).forEach(([k,v])=>LIVE.nc[k]=v.size)}
 
 async function fullLoad(gapLt){
   const t0=await serverNow();
   if(!gapLt){loadUI(1,'Unités d’organisation et listes de choix…',3);LIVE.cases={};LIVE.teK={};LIVE.vad=new Set();await fetchMeta()}
-  const sco=SCOPE();for(let si=0;si<sco.length;si++){
+  const sco=QU();if(!sco.length)throw new Error(NOACC);for(let si=0;si<sco.length;si++){
   const prm=Object.assign(baseTE(sco[si]),{filter:'brwGQexOEy6:ge:'+LIVE.d0+(gapLt?':lt:'+gapLt:''),pageSize:250,order:'trackedEntity:asc',fields:TE_FIELDS});
   const first=await api('tracker/trackedEntities',Object.assign({page:1,totalPages:'true'},prm));
   const pc=(first.pager&&first.pager.pageCount)||first.pageCount||1,tot=(first.pager&&first.pager.total)||first.total||0;
   (first.trackedEntities||first.instances||[]).forEach(t=>putTE(t));let done=1;const pn=sco.length>1?` — ${cleanName((LIVE.ou[sco[si]]||{}).name||'')} (${si+1}/${sco.length})`:'';
   const step=()=>loadUI(1,`Alertes${pn} : page ${done} / ${pc} (${fmt(tot)} entités)`,5+Math.round(80*(si+done/pc)/sco.length));step();
   await pool(Array.from({length:pc-1},(_,i)=>i+2),4,async p=>{const r=await api('tracker/trackedEntities',Object.assign({page:p},prm));(r.trackedEntities||r.instances||[]).forEach(t=>putTE(t));done++;step()})}
-  await fixMissing();loadUI(1,'Visites à domicile…',88);await fetchVAD(null);
-  loadUI(1,'Contacts des cas confirmés…',94);await fetchContacts();
+  await fixMissing();loadUI(1,'Visites à domicile…',88);await soft(()=>fetchVAD(null),'visites à domicile');
+  loadUI(1,'Contacts des cas confirmés…',94);await soft(fetchContacts,'contacts');
   if(!gapLt){LIVE.last=t0;LIVE.asof=isoLocal(t0)}}
 
 async function incLoad(){
   const t0=await serverNow();const since=LIVE.last;const ids=new Set();prog(10);
   const listIds=async(path,prm,key)=>{for(let p=1;;p++){const r=await api(path,Object.assign({page:p,pageSize:1000},prm));const it=r[key]||r.instances||[];it.forEach(x=>x.trackedEntity&&ids.add(x.trackedEntity));if(it.length<1000)break}};
-  for(const sc of SCOPE()){await listIds('tracker/trackedEntities',Object.assign(baseTE(sc),{updatedAfter:since,fields:'trackedEntity'}),'trackedEntities');prog(25);
+  for(const sc of QU()){await listIds('tracker/trackedEntities',Object.assign(baseTE(sc),{updatedAfter:since,fields:'trackedEntity'}),'trackedEntities');prog(25);
   await listIds('tracker/events',{program:'wDFB7FFlYQM',orgUnit:sc,orgUnitMode:'DESCENDANTS',updatedAfter:since,fields:'trackedEntity'},'events');prog(40)}
   const list=[...ids];
-  await pool(chunk(list,100),3,async ch=>{const r=await api('tracker/trackedEntities',Object.assign(baseTE(ROOT),{trackedEntities:ch.join(','),pageSize:200,fields:TE_FIELDS}));
+  await pool(chunk(list,100),3,async ch=>{const r=await api('tracker/trackedEntities',{program:'wDFB7FFlYQM',orgUnitMode:'ACCESSIBLE',trackedEntities:ch.join(','),pageSize:200,fields:TE_FIELDS});
     const got=new Set();(r.trackedEntities||r.instances||[]).forEach(t=>{got.add(t.trackedEntity);putTE(t)});ch.forEach(id=>{if(!got.has(id))dropTE(id)})});prog(70);
-  await fixMissing();await fetchVAD(since);prog(80);
-  await fetchContacts();prog(95);
+  await fixMissing();await soft(()=>fetchVAD(since),'visites à domicile');prog(80);
+  await soft(fetchContacts,'contacts');prog(95);
   LIVE.last=t0;LIVE.asof=isoLocal(t0);return list.length}
 
 function cleanName(n){n=n.replace(/^[a-z]{2} /,'');[' Zone de Santé',' Zone de santé',' Aire de Santé',' Aire de santé',' Province'].forEach(x=>n=n.split(x).join(''));return n.trim()}
@@ -231,13 +240,18 @@ function readDhisPeriod(){
   PR.ranges=rs;PR.d0=rs.map(r=>r[0]).sort()[0];PR.d1=rs.map(r=>r[1]).sort().pop()}
 let FKEY=null,STARTED=false,FORCE_OU=null;
 function needScope(id){return !!(LIVE&&LIVE.scope&&id===ROOT&&LIVE.scope[0]!==ROOT)}
+function defScope(){ // sans filtre : ZS Bunia, ou la zone de l'utilisateur s'il n'a pas accès à Bunia
+  const P=LIVE.sPaths||ME_S||[],bun='/'+ROOT+'/'+ITURI+'/'+DEFZS;
+  if(!P.length||P.some(p=>bun===p||bun.startsWith(p+'/')))return {scope:[ITURI],sel:[DEFZS],prov:ITURI};
+  const pv=new Set(),sel=new Set();P.forEach(pa=>{const pp=pa.split('/'),lv=pp.length-1;if(lv<2)return;pv.add(pp[2]);sel.add(lv===2?pp[2]:lv===3?pp[3]:pp[4])});
+  const sc=[...pv].sort();return {scope:sc,sel:[...sel],prov:sc.length===1?sc[0]:ROOT}}
 async function resolveScope(){ // filtre Unité d'organisation → provinces à charger + sélection
   const items=FORCE_OU||(DF&&RB_FILT&&RB_FILT.ou)||[];const paths=[];
   for(const o of items){const id=o&&o.id;if(!id||/^(LEVEL|OU_GROUP)-/.test(id))continue;
     if(/^USER_ORGUNIT/.test(id)){(LIVE.mePaths||[]).forEach(x=>paths.push(x));continue}
     let pa=o.path||(LIVE.ou[id]&&LIVE.ou[id].path);if(!pa){try{pa=(await api('organisationUnits/'+id,{fields:'path'})).path}catch(e){}}
     if(pa)paths.push(pa)}
-  if(!paths.length)return {scope:[ITURI],sel:[DEFZS],prov:ITURI};
+  if(!paths.length)return defScope();
   let all=false;const provs=new Set(),sel=new Set();
   paths.forEach(pa=>{const pp=pa.split('/');const lv=pp.length-1;
     if(lv<=1){all=true;sel.add(ROOT);return}provs.add(pp[2]);sel.add(lv===2?pp[2]:lv===3?pp[3]:pp[4])});
@@ -277,9 +291,10 @@ $('#ldgo').onclick=async()=>{const v=$('#ld0').value;if(!v||!LIVE||BUSY)return;c
   if(DF)readDhisPeriod();
   LIVE={base,scope:null,d0:'',ou:{},labs:{},src:{},vad:new Set(),cases:{},teK:{},nc:{},last:null,asof:''};
   // utilisateur connecté : nom (validations) et unités d'organisation (filtre « unité de l'utilisateur »)
-  try{const me=await api('me',{fields:'displayName,username,organisationUnits[id,level,path],dataViewOrganisationUnits[id,level,path]'});LIVE.me=me;
+  try{const me=await api('me',{fields:'displayName,username,organisationUnits[id,level,path],teiSearchOrganisationUnits[id,level,path],dataViewOrganisationUnits[id,level,path]'});LIVE.me=me;
     if(me.displayName){whoI.value=me.displayName;whoI.readOnly=true;try{localStorage.setItem('mve_who',me.displayName)}catch(e){}}
     LIVE.mePaths=(me.organisationUnits||[]).map(o=>o.path).filter(Boolean);
+    {const ts=(me.teiSearchOrganisationUnits||[]).map(o=>o.path).filter(Boolean);LIVE.sPaths=ts.length?ts:LIVE.mePaths;ME_S=LIVE.sPaths}
     const sp=document.createElement('span');sp.className='me';sp.textContent=(me.displayName||me.username||'')+' ·';sp.title='Utilisateur DHIS2 connecté';$('#live').insertBefore(sp,$('#live').firstChild)}
   catch(e){console.warn('api/me',e)}
   await IDB.open();
