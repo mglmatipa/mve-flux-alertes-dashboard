@@ -92,12 +92,18 @@ async function fetchMeta(){
   try{const l=await api('dataElements/q0Ikw4jEbmP',{fields:'optionSet[options[code,name]]'});LIVE.labs={};l.optionSet.options.forEach(o=>LIVE.labs[o.code]=o.name)}catch(e){LIVE.labs=LIVE.labs||{}}
   try{const s=await api('trackedEntityAttributes/B13G7Ir7bJU',{fields:'optionSet[options[code,name]]'});LIVE.src={};s.optionSet.options.forEach(o=>LIVE.src[o.code]=o.name)}catch(e){LIVE.src=LIVE.src||{}}}
 async function fetchVAD(since){
+  /* droit de lecture des données du programme VAD ? sinon, signalé à l'utilisateur */
+  if(LIVE.vadRead===undefined){try{const pr=await api('programs/bPjiA2vJKeW',{fields:'access[data[read]]'});LIVE.vadRead=!(pr&&pr.access&&pr.access.data&&pr.access.data.read===false)}catch(e){LIVE.vadRead=!e.forbidden}}
+  if(!LIVE.vadRead){const e=new Error('Pas d’accès aux données du programme VAD');e.forbidden=1;throw e}
+  /* rechargement complet à l'ouverture puis toutes les 30 min (les autres fois : seulement les modifications) */
+  const full=!since||!LIVE.vadAt||Date.now()-LIVE.vadAt>30*60000;if(full)since=null;const set=full?new Set():LIVE.vad;
   for(const sc of QU()){
   const prm={program:'bPjiA2vJKeW',programStage:'luCNgRz0vFa',orgUnit:sc,orgUnitMode:'DESCENDANTS',pageSize:2000,fields:'event,deleted,dataValues[dataElement,value]',order:'event:asc'};
   if(since)prm.updatedAfter=since;else{const d=new Date(LIVE.d0+'T00:00');d.setDate(d.getDate()-7);prm.occurredAfter=d.toISOString().slice(0,10)}
   for(let p=1;;p++){const r=await api('tracker/events',Object.assign({page:p},prm));const ev=r.events||r.instances||[];
-    ev.forEach(e=>{if(e.deleted)return;const a=String(dvOf(e).kXpU2Wq9l73||'').trim().toLowerCase();if(a)LIVE.vad.add(a)});
-    if(ev.length<prm.pageSize)break}}}
+    ev.forEach(e=>{if(e.deleted)return;const a=String(dvOf(e).kXpU2Wq9l73||'').trim().toLowerCase();if(a)set.add(a)});
+    if(ev.length<prm.pageSize)break}}
+  if(full){LIVE.vad=set;LIVE.vadAt=Date.now()}if(LIVE.noacc)LIVE.noacc.delete('visites à domicile')}
 async function fetchContacts(){
   const pos=Object.values(LIVE.cases).filter(c=>c.lb.some(l=>l[5]==='POS'));const bykey={};const keys=new Set();
   pos.forEach(c=>[c.ep,c.id].forEach(k=>{if(k&&!/[;,]/.test(k)){keys.add(k.trim());const lk=k.trim().toLowerCase();if(!bykey[lk])bykey[lk]=c.te}}));
@@ -174,6 +180,10 @@ async function dsSync(){await valLoad();if(!LIVE||DS.ok===false)return 0;
 function dsSchedule(){if(!LIVE)return;clearTimeout(DS.timer);DS.timer=setTimeout(dsSync,800)}
 
 /* --- affichage après chargement --- */
+function accWarn(){let w=document.getElementById('accwarn');const no=LIVE&&LIVE.noacc&&LIVE.noacc.size?[...LIVE.noacc]:[];
+  if(!no.length){if(w)w.remove();return}
+  if(!w){w=document.createElement('div');w.id='accwarn';const t=document.querySelector('.tabs');t.parentNode.insertBefore(w,t)}
+  w.innerHTML='<b>Données incomplètes :</b> votre compte DHIS2 n’a pas le droit de lire les données '+no.map(x=>'des '+x).join(' et ')+'. '+(no.includes('visites à domicile')?'Les alertes ne peuvent pas être classées « Visite à domicile » (elles apparaissent dans « Autres sources »). ':'')+'Demandez à l’administrateur DHIS2 de vous donner l’accès en lecture au programme concerné.'}
 function applyData(D){
   const wasEnd=!S.d1||S.d1===DATA.d1,wasStart=!S.d0||S.d0===DATA.d0;
   if(USERSEL&&!SELINIT){S.sel=USERSEL.slice();SELINIT=true;var openSel=true}
@@ -187,7 +197,7 @@ function applyData(D){
   const LOC=LIVE&&/\/\/(localhost|127\.0\.0\.1)[:/]/.test(LIVE.base);const src=LIVE?(LOC?'DHIS2 ezd.snisrdc.com · en direct (version locale)':`DHIS2 ${LIVE.base.replace(/^https?:\/\//,'')} · en direct`):'DHIS2 ezd.snisrdc.com · instantané';
   $('#hbsub').textContent=`Source : ${src} · données au ${fdt(ASOF)} · alertes notifiées du ${fd(D.d0)} au ${fd(D.d1)}`;
   $('#foot').innerHTML=`Données DHIS2 (programme Notification MVE, visites à domicile, laboratoire, prise en charge, suivi des contacts) ${LIVE?'lues en direct':'extraites'} le ${fdt(ASOF)}. ${fmt(CASES.length)} alertes. `+(LIVE?(DS.ok?(LOC?'Les validations « résultats rendus » sont enregistrées sur ce poste (fichier validations_rendus.json). ':'Les validations « résultats rendus » sont partagées entre utilisateurs (dataStore DHIS2). '):'Les validations « résultats rendus » sont gardées dans ce navigateur. '):'')+'Données nominatives : à partager uniquement avec les personnes autorisées.';
-  renderTree();render()}
+  renderTree();render();accWarn()}
 async function refresh(){
   if(!LIVE||BUSY)return;BUSY=true;liveTx('busy','Mise à jour…');
   try{const n=await incLoad();await dsSync();SOFT=true;try{applyData(liveDATA())}finally{SOFT=false}saveCache();
@@ -265,7 +275,7 @@ async function loadScope(){
   if(same){if(need<LIVE.d0){const old=LIVE.d0;LIVE.d0=need;BUSY=true;liveTx('busy','Chargement du '+fd(need)+' au '+fd(dS(old,-1))+'…');
       try{await fullLoad(old);saveCache()}finally{BUSY=false;loadUI(0)}}
     applyData(liveDATA());return}
-  Object.assign(LIVE,{scope:r.scope,d0:need,ou:{},labs:{},src:{},vad:new Set(),cases:{},teK:{},nc:{},last:null,asof:''});
+  Object.assign(LIVE,{scope:r.scope,d0:need,vadAt:0,ou:{},labs:{},src:{},vad:new Set(),cases:{},teK:{},nc:{},last:null,asof:''});
   const c=await IDB.get(cacheKey());const old=c&&c.v===2&&c.last&&c.d0;
   const use=c=>Object.assign(LIVE,c,{vad:new Set(c.vad),scope:r.scope});
   if(old&&(DF?(old<=need&&old>=dS(need,-31)):old===need)){use(c);applyData(liveDATA());liveTx('busy','Données du '+fdt(LIVE.asof)+' · mise à jour…');BUSY=false;await refresh();return}

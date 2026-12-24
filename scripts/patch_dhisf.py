@@ -145,3 +145,9 @@ R("CUR=filtered();COLS=columns(CUR);","CUR=filtered();COLS=keepOrder(columns(CUR
 R("/* org unit tree */","@keyframes chgf{0%{background:#FFE066;box-shadow:inset 0 0 0 2px #F6C500}70%{background:#FFF3B0}100%{background:transparent;box-shadow:none}}\n.chg{animation:chgf 4s ease-out}\n/* org unit tree */")
 open(p,'w',encoding='utf-8').write(s)
 print('ok soft')
+
+# ---- avertissement « données incomplètes » (droits DHIS2) ----
+s=open(p,encoding='utf-8').read()
+R("/* org unit tree */","#accwarn{margin:0 0 10px;padding:9px 12px;border-left:4px solid #F6C500;background:#FFF8DC;color:#3C4042;font-size:13px}\n/* org unit tree */")
+open(p,'w',encoding='utf-8').write(s)
+print('ok accwarn')
