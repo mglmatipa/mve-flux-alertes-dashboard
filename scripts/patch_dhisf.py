@@ -133,3 +133,15 @@ R(".hb .pptb{",".tabs .tabtools .xlsb{border-color:#1D6F42!important;color:#1D6F
 i=s.rfind("</script>");s=s[:i]+"\n"+open('src/xlsx.js',encoding='utf-8').read()+"\n"+s[i:]
 open(p,'w',encoding='utf-8').write(s)
 print('ok excel')
+
+# ---- actualisation douce : rien ne bouge, seuls les chiffres changent ----
+s=open(p,encoding='utf-8').read()
+R("function loadData(D){",open('src/soft.js',encoding='utf-8').read()+"\nfunction loadData(D){")
+R("$('#v-flux').innerHTML=h;","$('#v-flux').mhtml=h;")
+R("$('#v-prob').innerHTML=h;","$('#v-prob').mhtml=h;")
+R("$('#kpis').innerHTML=","$('#kpis').mhtml=")
+R("$('#crumb').innerHTML=","$('#crumb').mhtml=",2)
+R("CUR=filtered();COLS=columns(CUR);","CUR=filtered();COLS=keepOrder(columns(CUR));")
+R("/* org unit tree */","@keyframes chgf{0%{background:#FFE066;box-shadow:inset 0 0 0 2px #F6C500}70%{background:#FFF3B0}100%{background:transparent;box-shadow:none}}\n.chg{animation:chgf 4s ease-out}\n/* org unit tree */")
+open(p,'w',encoding='utf-8').write(s)
+print('ok soft')

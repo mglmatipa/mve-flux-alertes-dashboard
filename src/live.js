@@ -181,7 +181,7 @@ function applyData(D){
   renderTree();render()}
 async function refresh(){
   if(!LIVE||BUSY)return;BUSY=true;liveTx('busy','Mise à jour…');
-  try{const n=await incLoad();await dsSync();applyData(liveDATA());saveCache();
+  try{const n=await incLoad();await dsSync();SOFT=true;try{applyData(liveDATA())}finally{SOFT=false}saveCache();
     liveTx('on','En direct · '+LIVE.asof.slice(11,16)+(n?` · ${n} modif.`:''))}
   catch(e){liveTx('err','Erreur : '+e.message);console.error(e)}
   finally{BUSY=false;prog(null);plan()}}

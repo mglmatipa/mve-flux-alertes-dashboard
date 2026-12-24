@@ -128,6 +128,8 @@ body.inw .side,body.inw .sidetg,body.inw .sidecl{display:none!important}
 .tabs .tabtools .pptb{border-color:#0B7A43!important;color:#0B7A43;font-weight:600}
 .tabs .tabtools .pptb:hover{background:#E3F1E8}
 @media print{.pptb{display:none!important}}
+@keyframes chgf{0%{background:#FFE066;box-shadow:inset 0 0 0 2px #F6C500}70%{background:#FFF3B0}100%{background:transparent;box-shadow:none}}
+.chg{animation:chgf 4s ease-out}
 /* org unit tree */
 .tree{overflow:auto;flex:1;min-height:180px;padding:2px 6px 10px}
 .tsearch{margin:0 14px 6px;display:flex}
@@ -352,6 +354,42 @@ const SNAP=null;
 /* ---------- decoding ---------- */
 const ROOT='ymGeqzoPhN3',ITURI='Q4cbnIAo10f';let PROV=ITURI;
 let DATA={root:ROOT,prov:PROV,d0:'',d1:''},OU={},LABS={},SRC={},ASOF='',ASOFD='',CASES=[],CH={},DUP={},countAll={},BYK={};
+/* ---------- actualisation « douce » : rien ne bouge à l'écran, seuls les chiffres changent ---------- */
+var SOFT=false;
+/* met à jour un élément à partir d'un nouveau HTML en gardant les nœuds existants (défilement, focus et mise en page conservés) */
+function morph(el,html){
+  const tpl=document.createElement('template');tpl.innerHTML=html;
+  morphKids(el,tpl.content);
+}
+function morphKids(oldP,newP){
+  const o=Array.from(oldP.childNodes),n=Array.from(newP.childNodes);
+  for(let i=0;i<n.length;i++){
+    const a=o[i],b=n[i];
+    if(!a){oldP.appendChild(b);continue}
+    if(a.nodeType!==b.nodeType||(a.nodeType===1&&(a.tagName!==b.tagName||a.id!==b.id))){oldP.replaceChild(b,a);continue}
+    if(a.nodeType===3||a.nodeType===8){if(a.nodeValue!==b.nodeValue){a.nodeValue=b.nodeValue;if(SOFT)flash(a.parentNode)}continue}
+    morphAttrs(a,b);morphKids(a,b);
+  }
+  for(let i=o.length-1;i>=n.length;i--)if(o[i].parentNode===oldP)oldP.removeChild(o[i]);
+}
+function morphAttrs(a,b){
+  for(const at of Array.from(a.attributes)){if(!b.hasAttribute(at.name)&&at.name!=='class')a.removeAttribute(at.name)}
+  for(const at of Array.from(b.attributes)){if(a.getAttribute(at.name)!==at.value){
+    if(at.name==='class'){const keep=a.classList.contains('chg');a.setAttribute('class',at.value);if(keep)a.classList.add('chg')}else a.setAttribute(at.name,at.value)}}
+  if(!b.hasAttribute('class')&&a.hasAttribute('class')&&!a.classList.contains('chg'))a.removeAttribute('class');
+}
+/* surbrillance du chiffre modifié */
+function flash(el){if(!el||el.nodeType!==1)return;const t=el.closest('td.num,.kpi .v,#pcnt,.prob .n')||el;
+  t.classList.remove('chg');void t.offsetWidth;t.classList.add('chg');clearTimeout(t._chg);t._chg=setTimeout(()=>t.classList.remove('chg'),4000)}
+/* élément.mhtml = html  →  mise à jour sans reconstruction */
+Object.defineProperty(HTMLElement.prototype,'mhtml',{configurable:true,set(h){morph(this,h)},get(){return this.innerHTML}});
+/* pendant une actualisation, les colonnes gardent leur ordre (pas de réordonnancement par effectif) */
+function keepOrder(cols){
+  if(!SOFT||!COLS||!COLS.length)return cols;
+  const pos={};COLS.forEach(([id],i)=>pos[id]=i);
+  return cols.map((c,i)=>[c,i]).sort((a,b)=>{const pa=a[0][0] in pos?pos[a[0][0]]:1e6+a[1],pb=b[0][0] in pos?pos[b[0][0]]:1e6+b[1];return pa-pb}).map(x=>x[0]);
+}
+
 function loadData(D){
   DATA=D;OU=Object.assign({},D.ou);LABS=D.labs;SRC=D.src;ASOF=D.asof;ASOFD=ASOF.slice(0,10);const K=D.keys;
   CASES=D.cases.map(r=>{const c={};K.forEach((k,i)=>c[k]=r[i]);return c});
@@ -542,10 +580,10 @@ $('#scsv').onclick=()=>{const sec=$('#v-'+S.tab);if(S.tab==='flux'&&$('#xcsv')){
 /* widget : filtres Source / État déplacés dans l'en-tête du tableau de flux */
 let FBAR=null;
 /* ---------- render ---------- */
-function crumb(){if(S.sel.length>1){const L=colLevel();$('#crumb').innerHTML=`<b>Sélection : </b>${S.sel.map(id=>esc(nm(id))).join(', ')}<span class="lv">${S.sel.length} unités</span><span class="lv">${S.pr&&window.PRL?esc(window.PRL)+' · ':''}Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`;return}
+function crumb(){if(S.sel.length>1){const L=colLevel();$('#crumb').mhtml=`<b>Sélection : </b>${S.sel.map(id=>esc(nm(id))).join(', ')}<span class="lv">${S.sel.length} unités</span><span class="lv">${S.pr&&window.PRL?esc(window.PRL)+' · ':''}Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`;return}
   const path=[];let p=S.ou;while(p){path.unshift(p);p=OU[p]&&OU[p][2]}
   const lv=OU[S.ou]?OU[S.ou][1]:2;
-  $('#crumb').innerHTML=path.map((id,i)=>i<path.length-1?`<a data-id="${esc(id)}">${esc(nm(id))}</a> ›`:`<b>${esc(nm(id))}</b>`).join(' ')+`<span class="lv">${LVL[lv]}</span><span class="lv">${S.pr&&window.PRL?esc(window.PRL)+' · ':''}Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`+(S.g!=='all'?`<span class="lv">${S.g==='1'?'Visite à domicile':'Autres sources'}</span>`:'')+(S.n!=='all'?`<span class="lv">${NAT[S.n]}</span>`:'');
+  $('#crumb').mhtml=path.map((id,i)=>i<path.length-1?`<a data-id="${esc(id)}">${esc(nm(id))}</a> ›`:`<b>${esc(nm(id))}</b>`).join(' ')+`<span class="lv">${LVL[lv]}</span><span class="lv">${S.pr&&window.PRL?esc(window.PRL)+' · ':''}Notifiées du ${fd(S.d0)} au ${fd(S.d1)}</span>`+(S.g!=='all'?`<span class="lv">${S.g==='1'?'Visite à domicile':'Autres sources'}</span>`:'')+(S.n!=='all'?`<span class="lv">${NAT[S.n]}</span>`:'');
   $('#crumb').querySelectorAll('a').forEach(a=>a.onclick=()=>goUnit(a.dataset.id))}
 function goUnit(id){if(typeof BUSY!=='undefined'&&BUSY)return;
   if(typeof needScope==='function'&&needScope(id)){FORCE_OU=[{id}];loadScope().catch(e=>{BUSY=false;liveTx('err','Erreur : '+e.message);loadUI(0)});return}
@@ -567,7 +605,7 @@ function columns(cs){
 }
 let CUR=[],COLS=[];
 function render(){
-  CUR=filtered();COLS=columns(CUR);crumb();renderKpis();
+  CUR=filtered();COLS=keepOrder(columns(CUR));crumb();renderKpis();
   const P=problems(CUR);$('#pcnt').textContent=P.filter(p=>p.sev==='crit').reduce((s,p)=>s+p.list.length,0);
   if(S.tab==='flux')renderFlux();if(S.tab==='prob')renderProb(P);if(S.tab==='rend')renderRend();
 }
@@ -583,7 +621,7 @@ function renderKpis(){
     ['Cas confirmés',v('conf'),`${fmt(v('conf_v'))} vivants · ${fmt(v('conf_d'))} décès`,'red','conf'],
     ['Résultats rendus',v('ren'),pc(v('ren'),v('ana'))+' des analysés','yellow','ren'],
     ['Vivants admis au CTE',v('cte_va'),`sur ${fmt(v('cte_cv'))} confirmés vivants`,'teal','cte_va']];
-  $('#kpis').innerHTML=K.map(k=>`<div class="kpi ${k[3]}" data-r="${k[4]}"><div class="k">${k[0]}</div><div class="v">${fmt(k[1])}</div><div class="s">${k[2]}</div></div>`).join('');
+  $('#kpis').mhtml=K.map(k=>`<div class="kpi ${k[3]}" data-r="${k[4]}"><div class="k">${k[0]}</div><div class="v">${fmt(k[1])}</div><div class="s">${k[2]}</div></div>`).join('');
   $('#kpis').querySelectorAll('.kpi').forEach(e=>e.onclick=()=>openList(ROWS[e.dataset.r],CUR,'Total'));
 }
 function renderFlux(){
@@ -601,7 +639,7 @@ function renderFlux(){
     let p='';if(r.pct&&tot){const d=val(ROWS[r.pct],CUR);if(d)p=`<span class="pct">${Math.round(100*tot/d)} %</span>`}
     h+=`<td class="num tot${r.bad&&tot?' bad':''}" data-r="${r.id}" data-c="T">${fmt(tot)}${p}</td></tr>`})});
   h+=`</tbody></table></div><div class="note">Étapes après la vérification : dénominateur = alertes validées. Total prélèvements = Total analysés + prélèvements en attente de résultat − résultats sans prélèvement saisi. Analyse : « Total analysés », « Analyses positives » et « Analyses négatives » (1er prélèvement) et « Reprélèvements » comptent des résultats de laboratoire (une alerte peut avoir plusieurs prélèvements) ; « Cas confirmés » (au moins un résultat positif) et « Non cas » (résultats négatifs seulement) comptent des personnes. « Résultats rendus » compte des résultats. Vivant / décès : état à la notification ou au prélèvement. Contacts : programme de suivi des contacts lié par n° EPID ou relation « Contact MVE ».</div></div></div>`;
-  if(FBAR)FBAR.remove();$('#v-flux').innerHTML=h;$('#v-flux thead').onclick=e=>{const th=e.target.closest('th[data-id]');if(th)goUnit(th.dataset.id)};if(FBAR){$('#xcsv').remove();$('#xprt').remove();$('#fhost').appendChild(FBAR)}
+  if(FBAR)FBAR.remove();$('#v-flux').mhtml=h;$('#v-flux thead').onclick=e=>{const th=e.target.closest('th[data-id]');if(th)goUnit(th.dataset.id)};if(FBAR){$('#xcsv').remove();$('#xprt').remove();$('#fhost').appendChild(FBAR)}
   $('#v-flux').querySelector('tbody').onclick=e=>{const td=e.target.closest('td.num');if(!td)return;const r=ROWS[td.dataset.r];const ci=td.dataset.c;
     const cs=ci==='T'?CUR:cols[+ci][1];openList(r,cs,ci==='T'?'Total':nm(cols[+ci][0]))};
   if($('#xcsv'))$('#xcsv').onclick=()=>{const rows=[['Groupe','Indicateur',...cols.map(c=>nm(c[0])),'Total']];IND.forEach(g=>g.rows.forEach(r=>rows.push([g.grp,r.lb,...cols.map(c=>val(r,c[1])),val(r,CUR)])));dl('flux_'+S.sel.map(nm).join('_').slice(0,60)+'.csv',rows)};
@@ -610,7 +648,7 @@ function renderProb(P){
   let h=`<div class="panel"><div class="ph"><h2>Problèmes détectés automatiquement</h2><span class="muted">Contrôles appliqués au ${fdt(ASOF)} (date du relevé DHIS2) sur ${fmt(CUR.length)} alertes filtrées.</span></div><div class="pb">`;
   if(!P.length)h+=`<div class="ok">Aucun problème détecté pour cette sélection.</div>`;
   else h+=`<div class="probs">${P.map((p,i)=>`<div class="prob ${p.sev}" data-i="${i}"><div class="n">${fmt(p.list.length)}</div><div><span class="sev ${p.sev}">${p.sev==='crit'?'Critique':p.sev==='warn'?'Attention':'Info'}</span><div class="t">${esc(p.t)}</div><div class="d">${esc(p.d)}</div><div class="w">${esc(p.w)}</div><div class="w">${topPlaces(p.list)}</div></div></div>`).join('')}</div>`;
-  h+=`</div></div>`;$('#v-prob').innerHTML=h;
+  h+=`</div></div>`;$('#v-prob').mhtml=h;
   $('#v-prob').querySelectorAll('.prob').forEach(e=>e.onclick=()=>{const p=P[+e.dataset.i];openCaseList(p.t,p.list,p.w)});
 }
 function topPlaces(list){const by={};list.forEach(c=>{const k=colKey(c);by[k]=(by[k]||0)+1});
@@ -929,7 +967,7 @@ function applyData(D){
   renderTree();render()}
 async function refresh(){
   if(!LIVE||BUSY)return;BUSY=true;liveTx('busy','Mise à jour…');
-  try{const n=await incLoad();await dsSync();applyData(liveDATA());saveCache();
+  try{const n=await incLoad();await dsSync();SOFT=true;try{applyData(liveDATA())}finally{SOFT=false}saveCache();
     liveTx('on','En direct · '+LIVE.asof.slice(11,16)+(n?` · ${n} modif.`:''))}
   catch(e){liveTx('err','Erreur : '+e.message);console.error(e)}
   finally{BUSY=false;prog(null);plan()}}
