@@ -1130,9 +1130,9 @@ function makePPT(){
   const np=problems(CUR).length,nu=S.sel.length*(S.g==='all'?2:1),nc=casesWithProblems().length,nz=zsGroups().filter(g=>problems(g[1]).length).length;
   openModal(`<div class="pptdlg"><div class="mh"><h2>Exporter en PowerPoint</h2><button class="x" aria-label="Fermer">×</button></div><div class="mb">
     <p class="pq">Que voulez-vous mettre dans la présentation ?</p>
-    <label class="popt"><input type="radio" name="pptm" value="prob" checked><span><b>Problèmes seulement</b><i>Page de titre et ${nz>1?`les problèmes détectés, une partie par zone de santé (${nz} ZS)`:`${np>16?Math.ceil(np/16)+' diapositives':'1 diapositive'} des problèmes détectés (${fmt(np)} problème${np>1?'s':''})`}.</i></span></label>
+    <label class="popt"><input type="radio" name="pptm" value="prob" checked><span><b>Problèmes seulement</b><i>Page de titre et problèmes détectés${nz>1?`, par zone de santé (${nz} ZS)`:''}, séparés par source : autres sources, puis visite à domicile.</i></span></label>
     <label class="popt"><input type="radio" name="pptm" value="all"><span><b>Tableau de flux et problèmes</b><i>Page de titre, ${nu} diapositive${nu>1?'s':''} du tableau de flux, puis les problèmes détectés.</i></span></label>
-    <label class="pchk"><input type="checkbox" id="pptcas"${nc?'':' disabled'}><span><b>Ajouter la liste des cas avec leurs problèmes</b><i>${nc?`Un tableau des ${fmt(nc)} cas concernés et de leurs problèmes${nz>1?`, séparé par zone de santé (${nz} ZS)`:''}, regroupés par aire de santé.`:'Aucun cas avec problème pour ce filtre.'}</i><em>Contient les noms des patients : à partager seulement avec les personnes autorisées.</em></span></label>
+    <label class="pchk"><input type="checkbox" id="pptcas"${nc?'':' disabled'}><span><b>Ajouter la liste des cas avec leurs problèmes</b><i>${nc?`Un tableau des ${fmt(nc)} cas concernés et de leurs problèmes${nz>1?`, par zone de santé (${nz} ZS)`:''} et par source, regroupés par aire de santé.`:'Aucun cas avec problème pour ce filtre.'}</i><em>Contient les noms des patients : à partager seulement avec les personnes autorisées.</em></span></label>
     <div class="pacts"><button class="btn" id="pptno">Annuler</button><button class="btn primary" id="pptgo">Exporter</button></div></div></div>`);
   $('#pptno').onclick=closeModal;
   $('#pptgo').onclick=()=>{const m=(md.querySelector('input[name=pptm]:checked')||{}).value||'prob';const wc=!!(md.querySelector('#pptcas')||{}).checked;closeModal();runPPT(m,wc)}}
@@ -1195,13 +1195,15 @@ function buildPPT(mode,withCases){
       const ins=cols.slice(0,3).map(([id,cs])=>`${nm(id)} à ${Math.round(100*cs.filter(c=>c.co==='VAL'||c.co==='INV').length/cs.length)} % alertes vérifiées`).join(', ');
       if(cards&&ins)sl.addText(ins+'.',{x:0.45,y:6.41,w:12.4,h:0.29,fontSize:11,italic:true,color:XN,margin:0})})});
   /* diapositive(s) des problèmes détectés */
-  if(!withCases)k=probSlides(pres,k,asof,per,filt);
-  else{const G=zsGroups();
-    if(G.length<=1){k=probSlides(pres,k,asof,per,filt);k=caseSlides(pres,k,asof,per,filt)}
-    else G.forEach(([z,cs])=>{if(!problems(cs).length)return;const zl='ZS '+(nm(z)||'non renseignée');
-      k=probSlidesFor(pres,k,asof,per,filt,cs,zl);k=caseSlidesFor(pres,k,asof,per,filt,cs,zl)})}
+  /* problèmes (et cas) par zone de santé, puis par source : autres sources d'abord, visite à domicile ensuite */
+  const G=zsGroups(),one=G.length<=1,SG=srcGroups();let any=false;
+  G.forEach(([z,cs])=>{const zl=one?S.sel.map(unitLab).join(' & '):'ZS '+(nm(z)||'non renseignée');
+    SG.forEach(([sn,sf])=>{const cc=cs.filter(sf);if(!problems(cc).length)return;any=true;const lab=zl+' — '+sn;
+      k=probSlidesFor(pres,k,asof,per,filt,cc,lab);if(withCases)k=caseSlidesFor(pres,k,asof,per,filt,cc,lab)})});
+  if(!any)k=probSlidesFor(pres,k,asof,per,filt,CUR,S.sel.map(unitLab).join(' & '));
   const fn=((probOnly?'Problemes_':'Flux_dInfo_')+(withCases?'avec_cas_':'')+units.map(nm).join('_')+'_'+S.d0+'_au_'+S.d1).replace(/[^\w.-]+/g,'_').slice(0,120)+'.pptx';
   return pres.writeFile({fileName:fn})}
+function srcGroups(){return [['Autres sources',c=>!c.g,'0'],['Visite à domicile',c=>!!c.g,'1']].filter(x=>S.g==='all'||S.g===x[2])}
 function zsGroups(){const by=new Map();CUR.forEach(c=>{const z=c.z||'';if(!by.has(z))by.set(z,[]);by.get(z).push(c)});
   return [...by.entries()].sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'))}
 function probSlides(pres,k,asof,per,filt){const G=zsGroups();
