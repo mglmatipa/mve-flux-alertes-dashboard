@@ -24,12 +24,12 @@ function pBar(pres,sl,h){sl.background={color:'FFFFFF'};sl.addShape(pres.shapes.
 function makePPT(){
   if(typeof PptxGenJS==='undefined'){alert('Module PowerPoint indisponible.');return}
   if(!CUR||!CUR.length){alert('Aucune alerte pour ce filtre : rien à exporter.');return}
-  const np=problems(CUR).length,nu=S.sel.length*(S.g==='all'?2:1),nc=casesWithProblems().length;
+  const np=problems(CUR).length,nu=S.sel.length*(S.g==='all'?2:1),nc=casesWithProblems().length,nz=zsGroups().filter(g=>problems(g[1]).length).length;
   openModal(`<div class="pptdlg"><div class="mh"><h2>Exporter en PowerPoint</h2><button class="x" aria-label="Fermer">×</button></div><div class="mb">
     <p class="pq">Que voulez-vous mettre dans la présentation ?</p>
-    <label class="popt"><input type="radio" name="pptm" value="prob" checked><span><b>Problèmes seulement</b><i>Page de titre et ${np>16?Math.ceil(np/16)+' diapositives':'1 diapositive'} des problèmes détectés (${fmt(np)} problème${np>1?'s':''}).</i></span></label>
+    <label class="popt"><input type="radio" name="pptm" value="prob" checked><span><b>Problèmes seulement</b><i>Page de titre et ${nz>1?`les problèmes détectés, une partie par zone de santé (${nz} ZS)`:`${np>16?Math.ceil(np/16)+' diapositives':'1 diapositive'} des problèmes détectés (${fmt(np)} problème${np>1?'s':''})`}.</i></span></label>
     <label class="popt"><input type="radio" name="pptm" value="all"><span><b>Tableau de flux et problèmes</b><i>Page de titre, ${nu} diapositive${nu>1?'s':''} du tableau de flux, puis les problèmes détectés.</i></span></label>
-    <label class="pchk"><input type="checkbox" id="pptcas"${nc?'':' disabled'}><span><b>Ajouter la liste des cas avec leurs problèmes</b><i>${nc?`Un tableau des ${fmt(nc)} cas concernés et de leurs problèmes, environ ${Math.max(1,Math.ceil(nc/17))} diapositive${nc>17?'s':''}.`:'Aucun cas avec problème pour ce filtre.'}</i><em>Contient les noms des patients : à partager seulement avec les personnes autorisées.</em></span></label>
+    <label class="pchk"><input type="checkbox" id="pptcas"${nc?'':' disabled'}><span><b>Ajouter la liste des cas avec leurs problèmes</b><i>${nc?`Un tableau des ${fmt(nc)} cas concernés et de leurs problèmes${nz>1?`, séparé par zone de santé (${nz} ZS)`:''}, regroupés par aire de santé.`:'Aucun cas avec problème pour ce filtre.'}</i><em>Contient les noms des patients : à partager seulement avec les personnes autorisées.</em></span></label>
     <div class="pacts"><button class="btn" id="pptno">Annuler</button><button class="btn primary" id="pptgo">Exporter</button></div></div></div>`);
   $('#pptno').onclick=closeModal;
   $('#pptgo').onclick=()=>{const m=(md.querySelector('input[name=pptm]:checked')||{}).value||'prob';const wc=!!(md.querySelector('#pptcas')||{}).checked;closeModal();runPPT(m,wc)}}
@@ -92,14 +92,21 @@ function buildPPT(mode,withCases){
       const ins=cols.slice(0,3).map(([id,cs])=>`${nm(id)} à ${Math.round(100*cs.filter(c=>c.co==='VAL'||c.co==='INV').length/cs.length)} % alertes vérifiées`).join(', ');
       if(cards&&ins)sl.addText(ins+'.',{x:0.45,y:6.41,w:12.4,h:0.29,fontSize:11,italic:true,color:XN,margin:0})})});
   /* diapositive(s) des problèmes détectés */
-  k=probSlides(pres,k,asof,per,filt);
-  if(withCases)k=caseSlides(pres,k,asof,per,filt);
+  if(!withCases)k=probSlides(pres,k,asof,per,filt);
+  else{const G=zsGroups();
+    if(G.length<=1){k=probSlides(pres,k,asof,per,filt);k=caseSlides(pres,k,asof,per,filt)}
+    else G.forEach(([z,cs])=>{if(!problems(cs).length)return;const zl='ZS '+(nm(z)||'non renseignée');
+      k=probSlidesFor(pres,k,asof,per,filt,cs,zl);k=caseSlidesFor(pres,k,asof,per,filt,cs,zl)})}
   const fn=((probOnly?'Problemes_':'Flux_dInfo_')+(withCases?'avec_cas_':'')+units.map(nm).join('_')+'_'+S.d0+'_au_'+S.d1).replace(/[^\w.-]+/g,'_').slice(0,120)+'.pptx';
   return pres.writeFile({fileName:fn})}
-function probSlides(pres,k,asof,per,filt){
-  const P=problems(CUR);const top=list=>{const by={};list.forEach(c=>{const x=colKey(c);by[x]=(by[x]||0)+1});
+function zsGroups(){const by=new Map();CUR.forEach(c=>{const z=c.z||'';if(!by.has(z))by.set(z,[]);by.get(z).push(c)});
+  return [...by.entries()].sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'))}
+function probSlides(pres,k,asof,per,filt){const G=zsGroups();
+  if(G.length<=1)return probSlidesFor(pres,k,asof,per,filt,CUR,S.sel.map(unitLab).join(' & '));
+  G.forEach(([z,cs])=>{if(problems(cs).length)k=probSlidesFor(pres,k,asof,per,filt,cs,'ZS '+(nm(z)||'non renseignée'))});return k}
+function probSlidesFor(pres,k,asof,per,filt,CS,zone){
+  const P=problems(CS);const top=list=>{const by={};list.forEach(c=>{const x=colKey(c);by[x]=(by[x]||0)+1});
     return Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([x,n])=>`${nm(x)} (${n})`).join(', ')};
-  const zone=S.sel.map(unitLab).join(' & ');
   const PER=16,pages=Math.max(1,Math.ceil(P.length/PER));
   const B={type:'solid',pt:0.5,color:XB},M=[0.01,0.06,0.01,0.06];
   for(let pg=0;pg<pages;pg++){k++;const sl=pres.addSlide();pBar(pres,sl,0.11);
@@ -108,7 +115,7 @@ function probSlides(pres,k,asof,per,filt){
     sl.addText(`${k}. ${zone} — Problèmes détectés${filt?' ('+filt.toLowerCase()+')':''}${pages>1?` (${pg+1}/${pages})`:''}`,{x:0.45,y:0.76,w:12.4,h:0.55,fontSize:24,bold:true,color:XN,margin:0,fit:'shrink'});
     sl.addShape(pres.shapes.RECTANGLE,{x:0.45,y:1.42,w:12.45,h:0.07,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
     sl.addText(String(k).padStart(2,'0'),{x:12.25,y:7.06,w:0.5,h:0.2,fontSize:8,color:XS,margin:0,align:'right'});
-    sl.addText(`Source : ${srvTxt()}, relevé du ${asof} ; rendu des résultats : système de validation du rendu (mve-rendus). Période : ${per}. ${fmt(CUR.length)} alertes contrôlées.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
+    sl.addText(`Source : ${srvTxt()}, relevé du ${asof} ; rendu des résultats : système de validation du rendu (mve-rendus). Période : ${per}. ${fmt(CS.length)} alertes contrôlées.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
     if(!P.length){sl.addText('Aucun problème détecté pour cette sélection.',{x:0.45,y:1.8,w:12.4,h:0.4,fontSize:14,italic:true,color:XN,margin:0});break}
     const H=t=>({text:t,options:{fill:{color:XH},color:'FFFFFF',bold:true,fontSize:8.5,fontFace:NARROW,align:'center',valign:'middle',border:B,margin:M}});
     const rows=[[H('Nb'),H('Problème'),H('Action recommandée'),H('Surtout')]];
@@ -133,35 +140,46 @@ function probSlides(pres,k,asof,per,filt){
 .pptdlg .pacts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}`;document.head.appendChild(st)})();
 
 /* cas concernés et leurs problèmes (même calcul que l'onglet Problèmes détectés) */
-function casesWithProblems(){const by=new Map();
-  problems(CUR).forEach(p=>p.list.forEach(c=>{if(!by.has(c))by.set(c,[]);const a=by.get(c);if(!a.includes(p.t))a.push(p.t)}));
+function casesWithProblems(cs){const by=new Map();
+  problems(cs||CUR).forEach(p=>p.list.forEach(c=>{if(!by.has(c))by.set(c,[]);const a=by.get(c);if(!a.includes(p.t))a.push(p.t)}));
   return [...by.entries()].sort((a,b)=>b[1].length-a[1].length||String(b[0].dt).localeCompare(String(a[0].dt)))}
 function caseSlides(pres,k,asof,per,filt){
-  const L=casesWithProblems();if(!L.length)return k;
-  const zone=S.sel.map(unitLab).join(' & ');
+  zsGroups().forEach(([z,cs])=>{k=caseSlidesFor(pres,k,asof,per,filt,cs,'ZS '+(nm(z)||'non renseignée'))});return k}
+function caseSlidesFor(pres,k,asof,per,filt,CS,zone){
+  const L0=casesWithProblems(CS);if(!L0.length)return k;
+  /* regroupement par aire de santé (aires avec le plus de cas d'abord) */
+  const byA=new Map();L0.forEach(r=>{const a=r[0].a||'';if(!byA.has(a))byA.set(a,[]);byA.get(a).push(r)});
+  const A=[...byA.entries()].sort((a,b)=>b[1].length-a[1].length||nm(a[0]).localeCompare(nm(b[0]),'fr'));
   const B={type:'solid',pt:0.5,color:XB},M=[0.02,0.06,0.02,0.06];
   const H=t=>({text:t,options:{fill:{color:XH},color:'FFFFFF',bold:true,fontSize:8.5,fontFace:NARROW,align:'center',valign:'middle',border:B,margin:M}});
-  const colW=[0.4,0.95,2.55,1.15,1.95,0.7,4.7];
-  /* découpage en pages selon la hauteur estimée de chaque ligne */
-  const hOf=([c,pb])=>{const t=pb.join(' ; ');const l1=Math.ceil(t.length/98),l2=Math.ceil(((c.nm||'').length+1)/44)+1,l3=Math.ceil(((nm(c.a)||'').length+(c.vil||'').length)/30)+1;return 0.04+0.125*Math.max(2,l1,l2,l3)};
-  const pages=[];let cur=[],hh=0;const MAXH=4.85;
-  L.forEach((r,i)=>{const h=hOf(r);if(cur.length&&hh+h>MAXH){pages.push(cur);cur=[];hh=0}cur.push([i,r]);hh+=h});if(cur.length)pages.push(cur);
+  const colW=[0.4,1.0,2.9,1.6,0.7,5.8];
+  const hOf=([c,pb])=>{const l1=Math.ceil(pb.join(' • ').length/120),l2=Math.ceil(((c.nm||'').length+1)/50)+1;return 0.04+0.125*Math.max(2,l1,l2)};
+  const HA=0.24,MAXH=4.85;
+  /* lignes : en-tête d'aire puis ses cas ; l'en-tête est répété (suite) en haut d'une nouvelle page */
+  const pages=[];let cur=[],hh=0,n=0;
+  A.forEach(([a,rows])=>{let first=true;
+    rows.forEach(r=>{const h=hOf(r);
+      if(cur.length&&hh+h+(first?HA:0)>MAXH){pages.push(cur);cur=[];hh=0;if(!first){cur.push({a,n:rows.length,suite:true});hh+=HA}}
+      if(first){cur.push({a,n:rows.length});hh+=HA;first=false}
+      cur.push({r,i:++n});hh+=h})});
+  if(cur.length)pages.push(cur);
   pages.forEach((pg,pi)=>{k++;const sl=pres.addSlide();pBar(pres,sl,0.11);
     sl.addText('Africa CDC',{x:0.45,y:0.24,w:2.4,h:0.3,fontSize:15,bold:true,color:XG,margin:0});
     sl.addText('BVD / MVE — ANALYSE DES ALERTES',{x:9.35,y:0.24,w:3.4,h:0.3,fontSize:10,bold:true,color:'50575A',margin:0,align:'right'});
     sl.addText(`${k}. ${zone} — Cas et leurs problèmes${filt?' ('+filt.toLowerCase()+')':''}${pages.length>1?` (${pi+1}/${pages.length})`:''}`,{x:0.45,y:0.76,w:12.4,h:0.55,fontSize:24,bold:true,color:XN,margin:0,fit:'shrink'});
     sl.addShape(pres.shapes.RECTANGLE,{x:0.45,y:1.42,w:12.45,h:0.07,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
     sl.addText(String(k).padStart(2,'0'),{x:12.25,y:7.06,w:0.5,h:0.2,fontSize:8,color:XS,margin:0,align:'right'});
-    sl.addText(`${fmt(L.length)} cas avec au moins un problème, classés par nombre de problèmes. Source : ${srvTxt()}, relevé du ${asof}. Période : ${per}. Document nominatif : diffusion restreinte.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
-    const rows=[[H('N°'),H('Notification'),H('Patient / EPID'),H('ZS'),H('Aire / village'),H('État'),H('Problèmes')]];
-    pg.forEach(([i,[c,pb]],j)=>{const f=j%2?XI:'FFFFFF',o=x=>Object.assign({fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M},x||{});
-      rows.push([{text:String(i+1),options:o({align:'center',color:XS})},
+    sl.addText(`${zone} : ${fmt(L0.length)} cas avec au moins un problème, regroupés par aire de santé. Source : ${srvTxt()}, relevé du ${asof}. Période : ${per}. Document nominatif : diffusion restreinte.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
+    const rows=[[H('N°'),H('Notification'),H('Patient / EPID'),H('Village'),H('État'),H('Problèmes')]];let j=0;
+    pg.forEach(e=>{
+      if(e.a!==undefined){rows.push([{text:[{text:'Aire de santé '+(nm(e.a)||'non renseignée'),options:{bold:true,color:XN}},{text:e.suite?'  (suite)':`  —  ${e.n} cas`,options:{color:'41484A'}}],options:{colspan:6,fill:{color:'E7F1EA'},fontSize:8.5,valign:'middle',border:B,margin:[0.02,0.08,0.02,0.08]}}]);j=0;return}
+      const [c,pb]=e.r,f=j++%2?XI:'FFFFFF',o=x=>Object.assign({fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M},x||{});
+      rows.push([{text:String(e.i),options:o({align:'center',color:XS})},
         {text:fdt(c.dt),options:o()},
         {text:[{text:c.nm||'—',options:{bold:true,color:XN,breakLine:true}},{text:c.ep||c.id||'',options:{fontSize:6.5,color:XS}}],options:o()},
-        {text:nm(c.z)||'',options:o()},
-        {text:[{text:nm(c.a)||'',options:{breakLine:true}},{text:c.vil||'',options:{fontSize:6.5,color:XS}}],options:o()},
+        {text:c.vil||'—',options:o()},
         {text:NAT[c.na]||'—',options:o({align:'center'})},
-        {text:pb.map((t,n)=>({text:(n?'  •  ':'')+t,options:{color:XRD}})),options:o({color:XRD})}])});
+        {text:pb.join('  •  '),options:o({color:XRD})}])});
     sl.addTable(rows,{x:0.45,y:1.7,colW,autoPage:false})});
   return k}
 (function(){const st=document.createElement('style');st.textContent=`.pptdlg .pchk{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:4px 0 0;border-top:1px dashed var(--grey300);cursor:pointer}
