@@ -24,8 +24,17 @@ function pBar(pres,sl,h){sl.background={color:'FFFFFF'};sl.addShape(pres.shapes.
 function makePPT(){
   if(typeof PptxGenJS==='undefined'){alert('Module PowerPoint indisponible.');return}
   if(!CUR||!CUR.length){alert('Aucune alerte pour ce filtre : rien à exporter.');return}
+  const np=problems(CUR).length,nu=S.sel.length*(S.g==='all'?2:1);
+  openModal(`<div class="pptdlg"><div class="mh"><h2>Exporter en PowerPoint</h2><button class="x" aria-label="Fermer">×</button></div><div class="mb">
+    <p class="pq">Que voulez-vous mettre dans la présentation ?</p>
+    <label class="popt"><input type="radio" name="pptm" value="prob" checked><span><b>Problèmes seulement</b><i>Page de titre et ${np>16?Math.ceil(np/16)+' diapositives':'1 diapositive'} des problèmes détectés (${fmt(np)} problème${np>1?'s':''}).</i></span></label>
+    <label class="popt"><input type="radio" name="pptm" value="all"><span><b>Tableau de flux et problèmes</b><i>Page de titre, ${nu} diapositive${nu>1?'s':''} du tableau de flux, puis les problèmes détectés.</i></span></label>
+    <div class="pacts"><button class="btn" id="pptno">Annuler</button><button class="btn primary" id="pptgo">Exporter</button></div></div></div>`);
+  $('#pptno').onclick=closeModal;
+  $('#pptgo').onclick=()=>{const m=(md.querySelector('input[name=pptm]:checked')||{}).value||'prob';closeModal();runPPT(m)}}
+function runPPT(mode){
   const btn=$('#pptbtn');const old=btn.textContent;btn.textContent='Génération…';btn.disabled=true;
-  setTimeout(()=>{Promise.resolve().then(buildPPT).catch(e=>{console.error(e);alert('Erreur pendant la génération : '+e.message)}).finally(()=>{btn.textContent=old;btn.disabled=false})},30)}
+  setTimeout(()=>{Promise.resolve().then(()=>buildPPT(mode)).catch(e=>{console.error(e);alert('Erreur pendant la génération : '+e.message)}).finally(()=>{btn.textContent=old;btn.disabled=false})},30)}
 function fluxTable(sl,cols,all,x,y,w){
   const n=cols.length,vert=n>8;
   const cw=vert?[0.42,2.05]:[0.42,2.3],tw=vert?0.62:1.1,cx=Math.max(0.12,(w-cw[0]-cw[1]-tw)/Math.max(n,1));
@@ -42,7 +51,8 @@ function fluxTable(sl,cols,all,x,y,w){
       return {text:fmt(v),options:{fill:{color:tot?XT:'FFFFFF'},color,bold,fontSize:r.top?Math.min(10,fs+1):fs,align:'center',valign:'middle',border:B,margin:[0.01,0.02,0.01,0.02]}}};
     cols.forEach(([id,cs])=>row.push(num(cnt(r,cs),false)));row.push(num(cnt(r,all),true));rows.push(row)});
   sl.addTable(rows,{x,y,colW:[...cw,...Array(n).fill(cx),tw],rowH:[vert?0.95:0.45,...Array(FLUXROWS.length).fill(0.225)],autoPage:false})}
-function buildPPT(){
+function buildPPT(mode){
+  const probOnly=mode==='prob';
   const pres=new PptxGenJS();pres.layout='LAYOUT_WIDE';pres.title='Analyse des alertes MVE';
   const asof=fd(ASOFD),per=perLong(S.d0,S.d1),units=S.sel.slice();
   const filt=S.n!=='all'?(S.n==='V'?'Vivants':'Décès'):'';
@@ -50,13 +60,13 @@ function buildPPT(){
   let sl=pres.addSlide();pBar(pres,sl,0.14);
   sl.addText('Africa CDC',{x:0.55,y:0.48,w:2.3,h:0.35,fontSize:18,bold:true,color:XG,margin:0});
   const same3=units.every(u=>lvOf(u)===3);
-  const ttl='ANALYSE DES ALERTES — '+(same3?'ZS '+units.map(nm).join(' & '):units.map(unitLab).join(' & ')).toUpperCase()+(filt?' — '+filt.toUpperCase():'');
+  const ttl=(probOnly?'PROBLÈMES DÉTECTÉS — ':'ANALYSE DES ALERTES — ')+(same3?'ZS '+units.map(nm).join(' & '):units.map(unitLab).join(' & ')).toUpperCase()+(filt?' — '+filt.toUpperCase():'');
   sl.addText(ttl,{x:0.55,y:1.45,w:11.9,h:0.95,fontSize:ttl.length>55?26:34,bold:true,color:XN,margin:0,valign:'middle',fit:'shrink'});
   sl.addShape(pres.shapes.RECTANGLE,{x:0.55,y:2.55,w:11.9,h:0.08,fill:{color:XY},line:{color:XY,width:0},shadow:SH});
   sl.addText(`Période : ${fd(S.d0)} → ${fd(S.d1)} | Relevé des données : ${asof}`,{x:0.55,y:2.85,w:11.9,h:0.35,fontSize:14,color:'5A6460',margin:0});
-  sl.addText(`Source : ${srvTxt()} — détail par source, aire de santé et contacts`,{x:0.55,y:6.75,w:11,h:0.28,fontSize:10,color:XS,margin:0});
+  sl.addText(`Source : ${srvTxt()} — ${probOnly?'problèmes détectés dans le flux des alertes':'détail par source, aire de santé et contacts'}`,{x:0.55,y:6.75,w:11,h:0.28,fontSize:10,color:XS,margin:0});
   /* 2 diapositives par unité : autres sources, visite à domicile */
-  const SRCG=[['Autres sources',c=>!c.g,'0'],['Visite à domicile',c=>!!c.g,'1']].filter(s=>S.g==='all'||S.g===s[2]);
+  const SRCG=probOnly?[]:[['Autres sources',c=>!c.g,'0'],['Visite à domicile',c=>!!c.g,'1']].filter(s=>S.g==='all'||S.g===s[2]);
   let k=0;
   units.forEach(u=>{const inU=CUR.filter(c=>inOU(c,u));const L=lvOf(u),kl=L+1;
     SRCG.forEach(([sn,sf])=>{k++;const all=inU.filter(sf);
@@ -82,9 +92,8 @@ function buildPPT(){
       if(cards&&ins)sl.addText(ins+'.',{x:0.45,y:6.41,w:12.4,h:0.29,fontSize:11,italic:true,color:XN,margin:0})})});
   /* diapositive(s) des problèmes détectés */
   k=probSlides(pres,k,asof,per,filt);
-  const fn=('Flux_dInfo_'+units.map(nm).join('_')+'_'+S.d0+'_au_'+S.d1).replace(/[^\w.-]+/g,'_').slice(0,120)+'.pptx';
+  const fn=((probOnly?'Problemes_':'Flux_dInfo_')+units.map(nm).join('_')+'_'+S.d0+'_au_'+S.d1).replace(/[^\w.-]+/g,'_').slice(0,120)+'.pptx';
   return pres.writeFile({fileName:fn})}
-const SEVL={crit:['CRITIQUE',XR,'FFFFFF','FDECEF'],warn:['ATTENTION',XY,'232323','FFF8DC'],info:['INFO','2F6FB3','FFFFFF','EAF1FA']};
 function probSlides(pres,k,asof,per,filt){
   const P=problems(CUR);const top=list=>{const by={};list.forEach(c=>{const x=colKey(c);by[x]=(by[x]||0)+1});
     return Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([x,n])=>`${nm(x)} (${n})`).join(', ')};
@@ -99,20 +108,24 @@ function probSlides(pres,k,asof,per,filt){
     sl.addText(String(k).padStart(2,'0'),{x:12.25,y:7.06,w:0.5,h:0.2,fontSize:8,color:XS,margin:0,align:'right'});
     sl.addText(`Source : ${srvTxt()}, relevé du ${asof} ; rendu des résultats : système de validation du rendu (mve-rendus). Période : ${per}. ${fmt(CUR.length)} alertes contrôlées.`,{x:0.45,y:6.75,w:11.6,h:0.25,fontSize:8,color:XS,margin:0});
     if(!P.length){sl.addText('Aucun problème détecté pour cette sélection.',{x:0.45,y:1.8,w:12.4,h:0.4,fontSize:14,italic:true,color:XN,margin:0});break}
-    /* résumé par niveau */
-    let x=0.45;['crit','warn','info'].forEach(sv=>{const n=P.filter(p=>p.sev===sv).length;if(!n)return;const [lb,bg,fg,lt]=SEVL[sv];
-      sl.addShape(pres.shapes.RECTANGLE,{x,y:1.62,w:2.1,h:0.3,fill:{color:lt},line:{color:lt,width:0}});
-      sl.addShape(pres.shapes.RECTANGLE,{x,y:1.62,w:0.06,h:0.3,fill:{color:bg},line:{color:bg,width:0}});
-      sl.addText([{text:String(n)+' ',options:{bold:true,fontSize:11,color:'232323'}},{text:(lb==='INFO'?'information':lb.toLowerCase())+(n>1?'s':''),options:{fontSize:9,color:'41484A'}}],{x:x+0.14,y:1.62,w:1.9,h:0.3,margin:0,valign:'middle'});x+=2.25});
     const H=t=>({text:t,options:{fill:{color:XH},color:'FFFFFF',bold:true,fontSize:8.5,fontFace:NARROW,align:'center',valign:'middle',border:B,margin:M}});
-    const rows=[[H('Niveau'),H('Nb'),H('Problème'),H('Action recommandée'),H('Surtout')]];
-    P.slice(pg*PER,(pg+1)*PER).forEach((p,i)=>{const [lb,bg,fg,lt]=SEVL[p.sev];const f=i%2?XI:'FFFFFF';
-      rows.push([{text:lb,options:{fill:{color:bg},color:fg,bold:true,fontSize:6.5,align:'center',valign:'middle',border:B,margin:M}},
-        {text:fmt(p.list.length),options:{fill:{color:lt},color:p.sev==='crit'?XRD:'232323',bold:true,fontSize:10,align:'center',valign:'middle',border:B,margin:M}},
+    const rows=[[H('Nb'),H('Problème'),H('Action recommandée'),H('Surtout')]];
+    P.slice(pg*PER,(pg+1)*PER).forEach((p,i)=>{const f=i%2?XI:'FFFFFF';
+      rows.push([{text:fmt(p.list.length),options:{fill:{color:'FDECEF'},color:XRD,bold:true,fontSize:10,align:'center',valign:'middle',border:B,margin:M}},
         {text:p.t,options:{fill:{color:f},color:XN,bold:true,fontSize:8.5,valign:'middle',border:B,margin:M}},
         {text:(t=>t.charAt(0).toUpperCase()+t.slice(1))(p.w.replace(/^Action\s*:\s*/,'')),options:{fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M}},
         {text:top(p.list),options:{fill:{color:f},color:'41484A',fontSize:7.5,valign:'middle',border:B,margin:M}}])});
-    sl.addTable(rows,{x:0.45,y:2.02,colW:[0.85,0.55,3.6,4.95,2.45],rowH:[0.26,...Array(rows.length-1).fill(0.27)],autoPage:false})}
+    sl.addTable(rows,{x:0.45,y:1.7,colW:[0.6,4.05,5.3,2.45],rowH:[0.26,...Array(rows.length-1).fill(0.27)],autoPage:false})}
   return k}
 (function(){const b=document.createElement('button');b.id='pptbtn';b.className='btn sm pptb';b.textContent='Exporter PowerPoint';b.title='Télécharger la présentation PowerPoint (modèle Flux d’Info) selon le filtre affiché';b.onclick=makePPT;
   const tt=document.querySelector('.tabtools');if(tt)tt.insertBefore(b,$('#vbtn'));else{const hb=document.querySelector('.hb');hb.insertBefore(b,hb.querySelector('.who'))}})();
+
+(function(){const st=document.createElement('style');st.textContent=`.md:has(.pptdlg){width:min(560px,100%)}
+.pptdlg .pq{margin:2px 0 12px;font-size:14px;color:var(--grey900)}
+.pptdlg .popt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--grey300);margin-bottom:10px;cursor:pointer;border-radius:4px}
+.pptdlg .popt:hover{background:var(--grey100)}
+.pptdlg .popt:has(input:checked){border-color:var(--blue700);background:#EEF4FB;box-shadow:inset 3px 0 0 var(--blue700)}
+.pptdlg .popt input{margin-top:3px;accent-color:var(--blue700);width:16px;height:16px}
+.pptdlg .popt b{display:block;font-size:14px;font-weight:600;color:var(--grey900)}
+.pptdlg .popt i{display:block;font-style:normal;font-size:12.5px;color:var(--grey700);margin-top:3px;line-height:1.4}
+.pptdlg .pacts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}`;document.head.appendChild(st)})();
