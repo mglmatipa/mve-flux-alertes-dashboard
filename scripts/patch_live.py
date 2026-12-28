@@ -37,7 +37,7 @@ R('<div class="fld"><div class="chips" id="presets"></div></div>','''<div class=
 R("const DATA=/*__DATA__*/;","const SNAP=/*__DATA__*/;")
 a=s.index("const OU=DATA.ou;");b=s.index("const LVL={1:")
 s=s[:a]+"""const ROOT='ymGeqzoPhN3',PROV='Q4cbnIAo10f';
-let DATA={root:ROOT,prov:PROV,d0:'',d1:''},OU={},LABS={},SRC={},ASOF='',ASOFD='',CASES=[],CH={},DUP={},countAll={},BYK={};
+let DATA={root:ROOT,prov:PROV,d0:'',d1:''},OU={},LABS={},SRC={},ASOF='',ASOFD='',CASES=[],CH={},DUP={},DBL={},countAll={},BYK={};
 function loadData(D){
   DATA=D;OU=Object.assign({},D.ou);LABS=D.labs;SRC=D.src;ASOF=D.asof;ASOFD=ASOF.slice(0,10);const K=D.keys;
   CASES=D.cases.map(r=>{const c={};K.forEach((k,i)=>c[k]=r[i]);return c});
@@ -49,6 +49,7 @@ function loadData(D){
   CH={};Object.entries(OU).forEach(([id,o])=>{if(o[2]){(CH[o[2]]=CH[o[2]]||[]).push(id)}});
   DUP={};CASES.forEach(c=>{const seen=new Set();c.res.forEach(l=>{if(l[3])seen.add(l[3].toUpperCase())});seen.forEach(k=>{(DUP[k]=DUP[k]||new Set()).add(c.k)})});
   Object.keys(DUP).forEach(k=>DUP[k]=DUP[k].size);
+  BYK={};CASES.forEach(c=>BYK[c.k]=c);DBL=buildDBL();
   countAll={};CASES.forEach(c=>{[c.z,c.a,c.v].forEach(x=>countAll[x]=(countAll[x]||0)+1)});
   BYK={};CASES.forEach(c=>BYK[c.k]=c);
   S.sel=S.sel.filter(id=>id===PROV||OU[id]);if(!S.sel.length)S.sel=[PROV];
@@ -59,6 +60,7 @@ Object.keys(DUP).forEach(k=>DUP[k]=DUP[k].size);
 ""","")
 R("const countAll={};CASES.forEach(c=>{[c.z,c.a,c.v].forEach(x=>countAll[x]=(countAll[x]||0)+1)});\n","")
 R("const BYK={};CASES.forEach(c=>BYK[c.k]=c);\n","")
+R("let DBL=buildDBL();\n","")
 R("const S={sel:[DATA.prov],lvl:'',d0:DATA.d0,d1:DATA.d1,","const S={sel:[PROV],lvl:'',d0:'',d1:'',")
 R("open:{[DATA.root]:1,[DATA.prov]:1}};","open:{[ROOT]:1,[PROV]:1}};")
 R("const d0=$('#d0'),d1=$('#d1');d0.min=d1.min=DATA.d0;d0.max=d1.max=DATA.d1;d0.value=S.d0;d1.value=S.d1;","const d0=$('#d0'),d1=$('#d1');")

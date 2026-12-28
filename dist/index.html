@@ -354,7 +354,7 @@ const SNAP=null;
 "use strict";
 /* ---------- decoding ---------- */
 const ROOT='ymGeqzoPhN3',ITURI='Q4cbnIAo10f';let PROV=ITURI;
-let DATA={root:ROOT,prov:PROV,d0:'',d1:''},OU={},LABS={},SRC={},ASOF='',ASOFD='',CASES=[],CH={},DUP={},countAll={},BYK={};
+let DATA={root:ROOT,prov:PROV,d0:'',d1:''},OU={},LABS={},SRC={},ASOF='',ASOFD='',CASES=[],CH={},DUP={},DBL={},countAll={},BYK={};
 /* ---------- actualisation « douce » : rien ne bouge à l'écran, seuls les chiffres changent ---------- */
 var SOFT=false;
 /* met à jour un élément à partir d'un nouveau HTML en gardant les nœuds existants (défilement, focus et mise en page conservés) */
@@ -402,6 +402,7 @@ function loadData(D){
   CH={};Object.entries(OU).forEach(([id,o])=>{if(o[2]){(CH[o[2]]=CH[o[2]]||[]).push(id)}});
   DUP={};CASES.forEach(c=>{const seen=new Set();c.res.forEach(l=>{if(l[3])seen.add(l[3].toUpperCase())});seen.forEach(k=>{(DUP[k]=DUP[k]||new Set()).add(c.k)})});
   Object.keys(DUP).forEach(k=>DUP[k]=DUP[k].size);
+  BYK={};CASES.forEach(c=>BYK[c.k]=c);DBL=buildDBL();
   countAll={};CASES.forEach(c=>{[c.z,c.a,c.v].forEach(x=>countAll[x]=(countAll[x]||0)+1)});
   BYK={};CASES.forEach(c=>BYK[c.k]=c);
   S.sel=S.sel.filter(id=>id===PROV||OU[id]);if(!S.sel.length)S.sel=[PROV];
@@ -518,11 +519,30 @@ function problems(cs){
   add('confnc','crit','Cas confirmés sans contact listé','Cas confirmés sans aucun contact enregistré dans le programme de suivi des contacts.','Action : lister les contacts dans les 24 h suivant la confirmation.',cs.filter(c=>c.posi&&!c.nc));
   add('cvpec','crit','Confirmés vivants non enregistrés dans la PEC','Cas confirmés vivants sans enregistrement de prise en charge (CTE) dans DHIS2.','Action : vérifier l’admission au CTE et saisir la fiche « Prise en charge ».',cs.filter(c=>c.posi&&c.na!=='D'&&!c.pec));
   add('labid','warn','Résultats sans identifiant labo ou en double','Résultat laboratoire sans identifiant labo, ou identifiant utilisé pour plusieurs patients.','Action : corriger l’identifiant labo avec le registre du laboratoire.',cs.filter(c=>c.res.some(l=>!l[3]||(DUP[l[3]]&&DUP[l[3]]>1))));
+  add('dbl','warn','Doublons probables (même patient saisi deux fois)','Fiches qui semblent être le même patient : même EPID, ou même nom (ordre des mots et accents ignorés) avec même sexe et âge (± 1 an) dans la même aire ou à moins de 14 jours, ou nom presque identique (faute de frappe) dans la même aire.','Action : vérifier les deux fiches, garder la plus complète (résultats, contacts, PEC) et supprimer ou fusionner l’autre.',cs.filter(c=>DBL[c.k]));
   add('labnm','info','Résultats sans nom de laboratoire','Le laboratoire n’est pas renseigné sur le résultat.','Action : compléter le nom du laboratoire.',cs.filter(c=>c.res.some(l=>!l[2])));
   add('natx','info','État (vivant / décès) non renseigné','La nature de l’alerte n’est pas saisie sur la fiche de notification.','Action : compléter la fiche de notification.',cs.filter(c=>!c.na));
   const ord={crit:0,warn:1,info:2};P.sort((a,b)=>ord[a.sev]-ord[b.sev]||b.list.length-a.list.length);
   return P;
 }
+/* ---------- doublons probables (même patient, plusieurs fiches) ---------- */
+function buildDBL(){
+  const out={},norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().split(/[^A-Z]+/).filter(w=>w.length>1);
+  const L=CASES.map(c=>{const t=[...new Set(norm(c.nm))].sort();const ag=parseFloat(c.ag);return {c,t,key:t.join(' '),ag:isFinite(ag)&&ag>=0&&ag<120?ag:null,sx:String(c.sx||'').trim().toUpperCase().slice(0,1),d:c.d,ep:String(c.ep||'').trim().toUpperCase()}});
+  const days=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
+  const lev=(a,b)=>{if(a===b)return 0;let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[b.length]};
+  const compat=(x,y)=>(!x.sx||!y.sx||x.sx===y.sx)&&x.ag!==null&&y.ag!==null&&Math.abs(x.ag-y.ag)<=1;
+  const link=(x,y,why)=>{if(x.c.k===y.c.k||(x.c.id&&x.c.id===y.c.id&&x.key===y.key&&x.d===y.d))return;
+    (out[x.c.k]=out[x.c.k]||[]);(out[y.c.k]=out[y.c.k]||[]);
+    if(!out[x.c.k].some(o=>o.k===y.c.k))out[x.c.k].push({k:y.c.k,why});if(!out[y.c.k].some(o=>o.k===x.c.k))out[y.c.k].push({k:x.c.k,why})};
+  const grp=(f)=>{const g={};L.forEach(x=>{const k=f(x);if(k)(g[k]=g[k]||[]).push(x)});return Object.values(g).filter(a=>a.length>1)};
+  grp(x=>x.ep&&x.ep.length>6?x.ep:'').forEach(a=>{for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)link(a[i],a[j],'même EPID')});
+  grp(x=>x.t.length>=2?x.key:'').forEach(a=>{if(a.length>40)return;for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const x=a[i],y=a[j];
+    if(compat(x,y)&&(x.c.a===y.c.a||days(x.d,y.d)<=14))link(x,y,'même nom, même sexe et âge')}});
+  grp(x=>x.t.length>=2&&x.ag!==null?x.c.a:'').forEach(a=>{a.sort((x,y)=>x.ag-y.ag);for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length&&a[j].ag-a[i].ag<=1;j++){const x=a[i],y=a[j];
+    if(x.key===y.key||!compat(x,y)||days(x.d,y.d)>30||Math.abs(x.key.length-y.key.length)>3)continue;
+    const r=1-lev(x.key,y.key)/Math.max(x.key.length,y.key.length);if(r>=0.88)link(x,y,'nom presque identique (faute de frappe), même sexe et âge')}});
+  return out}
 const problemsOfCase=c=>problems([c]).map(p=>p);
 function insights(cs,cols){
   const out=[];
@@ -778,7 +798,7 @@ function openCase(k,fromList){const c=BYK[k];if(!c)return;
   openModal(`<div class="mh"><div><h2>${esc(c.nm||'(nom non renseigné)')}</h2><div class="muted">Alerte ${esc(c.id)} · EPID ${esc(c.ep||'—')}</div></div>${fromList?'<button class="btn sm" id="back" style="margin-left:auto">‹ Retour à la liste</button>':''}<button class="x" title="Fermer"${fromList?'':' style="margin-left:auto"'}>×</button></div>
   <div class="mb"><div class="grid4"><div><b>Sexe / âge</b>${esc(c.sx||'—')} · ${c.ag!==''&&c.ag!=null?esc(c.ag)+' ans':'—'}</div><div><b>Zone de santé</b>${esc(nm(c.z))}</div><div><b>Aire de santé</b>${esc(nm(c.a))}</div><div><b>Village</b>${esc(c.vil||'—')}</div>
   <div><b>Notification</b>${fdt(c.dt)}</div><div><b>Source</b>${esc(SRC[c.src]||c.src||'—')}</div><div><b>Conclusion</b>${esc(CON[c.co]||'Sans conclusion')}</div><div><b>État</b>${natTag(c.na)}</div></div>
-  ${pb.length?`<div class="mprob"><b>Problèmes détectés pour ce cas</b><ul style="margin:6px 0 0 18px;padding:0">${pb.map(p=>`<li><span class="sev ${p.sev}">${p.sev==='crit'?'Critique':p.sev==='warn'?'Attention':'Info'}</span> ${esc(p.t)} — <span class="muted">${esc(p.w)}</span></li>`).join('')}</ul></div>`:''}
+  ${pb.length?`<div class="mprob"><b>Problèmes détectés pour ce cas</b><ul style="margin:6px 0 0 18px;padding:0">${pb.map(p=>`<li><span class="sev ${p.sev}">${p.sev==='crit'?'Critique':p.sev==='warn'?'Attention':'Info'}</span> ${esc(p.t)} — <span class="muted">${esc(p.w)}</span>${p.id==='dbl'?`<ul style="margin:4px 0 0 16px">${(DBL[c.k]||[]).map(o=>{const d=BYK[o.k];return d?`<li><b>${esc(d.nm)}</b> · ${esc(d.ep||'sans EPID')} · ${esc(nm(d.a))} · notifié le ${fd(d.d)} · ${d.ag||'?'} ans <span class="muted">(${esc(o.why)})</span></li>`:''}).join('')}</ul>`:''}</li>`).join('')}</ul></div>`:''}
   <div class="tl">${tl}</div></div>`);
   if(fromList)md.querySelector('#back').onclick=drawList;
   md.querySelectorAll('input.mrend').forEach(cb=>cb.onchange=()=>{const ev=cb.dataset.ev;setRend(ev,cb.checked);saveRend();render();openCase(k,fromList)});
